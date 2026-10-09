@@ -1,0 +1,315 @@
+@page "/"
+@rendermode InteractiveServer
+@using System.Globalization
+
+<PageTitle>Roven's Place Resort</PageTitle>
+
+<header class="site-header">
+    <a class="brand" href="/" @onclick="GoHome" @onclick:preventDefault="true">
+        <span class="brand-mark">R</span>
+        <span><strong>ROVEN'S PLACE</strong><small>RESORT · PANGASINAN</small></span>
+    </a>
+    <nav aria-label="Main navigation">
+        <button class="@(currentPage == "home" ? "selected" : "")" @onclick="GoHome">Home</button>
+        <button class="@(currentPage == "availability" ? "selected" : "")" @onclick="GoAvailability">Reservations</button>
+        <button class="@(currentPage == "resort" ? "selected" : "")" @onclick="GoResort">Resort information</button>
+        <button class="@(currentPage == "staff-login" || currentPage == "staff" ? "selected" : "")" @onclick="GoStaffLogin">Staff login</button>
+    </nav>
+</header>
+
+<main>
+    @if (currentPage == "home")
+    {
+        <section class="welcome">
+            <div class="welcome-photo"></div>
+            <div class="welcome-text">
+                <p class="eyebrow">CAPSTONE SYSTEM PROTOTYPE</p>
+                <h1>Welcome to<br /><em>Roven's Place</em></h1>
+                <p>View resort information, check sample dates, and send a reservation request for staff review.</p>
+                <button class="primary-button" @onclick="GoAvailability">Check availability</button>
+            </div>
+        </section>
+
+        <section class="content-section">
+            <div class="section-title"><div><p class="eyebrow">PHOTO PREVIEW</p><h2>Resort and room photos</h2></div><button class="text-button" @onclick="GoResort">See all photos</button></div>
+            <div class="stay-grid">
+                @foreach (var stay in stays)
+                {
+                    <article class="stay-card">
+                        <img src="@stay.Image" alt="@stay.Name sample photo" />
+                        <div class="stay-card-copy"><h3>@stay.Name</h3><p>@stay.Description</p></div>
+                    </article>
+                }
+            </div>
+            <p class="prototype-note">Sample listing labels only. Resort staff still need to confirm which units can be booked, occupancy, rates, and policies.</p>
+        </section>
+    }
+    else if (currentPage == "availability")
+    {
+        <section class="page-heading"><p class="eyebrow">GUEST RESERVATION</p><h1>Check sample availability</h1><p>Choose dates and guest count. This demo checks requests saved during this app session.</p></section>
+        <section class="content-section narrow-section">
+            <div class="search-box">
+                <label>Check-in date<input type="date" value="@checkInValue" @onchange="UpdateCheckIn" /></label>
+                <label>Check-out date<input type="date" value="@checkOutValue" @onchange="UpdateCheckOut" /></label>
+                <label>Guests<select @bind="guestCount"><option value="1">1 guest</option><option value="2">2 guests</option><option value="3">3 guests</option><option value="4">4 guests</option><option value="5">5 guests</option><option value="6">6 guests</option></select></label>
+                <button class="primary-button" @onclick="SearchAvailability">Search</button>
+            </div>
+            @if (!string.IsNullOrWhiteSpace(formMessage))
+            {
+                <p class="notice">@formMessage</p>
+            }
+            <h2 class="subheading">Sample accommodation listings</h2>
+            <div class="stay-grid">
+                @foreach (var stay in stays)
+                {
+                    <article class="stay-card">
+                        <img src="@stay.Image" alt="@stay.Name sample photo" />
+                        <div class="stay-card-copy">
+                            <h3>@stay.Name</h3>
+                            <p>@stay.Description</p>
+                            <p class="status-text">@(IsAvailable(stay.Id) ? "Available in demo" : "Not available for those dates")</p>
+                            <button class="secondary-button" @onclick="() => StartReservation(stay.Id)">Request this stay</button>
+                        </div>
+                    </article>
+                }
+            </div>
+
+            @if (showReservationForm)
+            {
+                <section class="form-card">
+                    <h2>Reservation request</h2>
+                    <p>Use sample details only. This request stays in this app session and is not sent to the resort.</p>
+                    <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
+                        <label>Full name<input @bind="guestName" required maxlength="80" /></label>
+                        <label>Phone or Messenger<input @bind="guestContact" required maxlength="80" /></label>
+                        <label>Accommodation<select @bind="selectedStayId"><option value="">Choose a sample listing</option>@foreach (var stay in stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
+                        <label>GCash reference (demo only, optional)<input @bind="paymentReference" maxlength="60" placeholder="Do not enter a real reference" /></label>
+                        <div class="button-row"><button class="primary-button" type="submit">Send demo request</button><button class="secondary-button" type="button" @onclick="CancelReservation">Cancel</button></div>
+                    </form>
+                </section>
+            }
+        </section>
+    }
+    else if (currentPage == "resort")
+    {
+        <section class="page-heading"><p class="eyebrow">ROVEN'S PLACE RESORT</p><h1>Resort information</h1><p>Photos are from the project team. The details below need confirmation from resort staff.</p></section>
+        <section class="content-section">
+            <h2 class="subheading">Cottages and beach area</h2>
+            <div class="photo-grid">
+                @foreach (var photo in cottagePhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+            </div>
+            <h2 class="subheading">Guest room and bathroom</h2>
+            <div class="photo-grid">
+                @foreach (var photo in roomPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+            </div>
+            <h2 class="subheading">Building and shared facilities</h2>
+            <div class="photo-grid">
+                @foreach (var photo in facilityPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+            </div>
+            <p class="prototype-note">Room names, capacity, rates, amenities, check-in times, and policies must be confirmed before this content is treated as official.</p>
+        </section>
+    }
+    else if (currentPage == "staff-login")
+    {
+        <section class="page-heading"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Staff sign-in</h1><p>This screen is a prototype. Account verification is not connected yet.</p></section>
+        <section class="form-card login-card">
+            <form @onsubmit="ShowLoginNotice" @onsubmit:preventDefault="true">
+                <label>Username<input @bind="staffUsername" autocomplete="username" required /></label>
+                <label>Password<input @bind="staffPassword" type="password" autocomplete="current-password" required /></label>
+                @if (!string.IsNullOrWhiteSpace(loginMessage)){<p class="notice">@loginMessage</p>}
+                <button class="primary-button" type="submit">Sign in</button>
+            </form>
+            <div class="demo-access"><p><strong>For the prototype walkthrough</strong></p><p>The demo desk is not protected and uses only sample data from this app session.</p><button class="secondary-button" @onclick="GoStaff">Open staff reservation desk</button></div>
+        </section>
+    }
+    else if (currentPage == "staff")
+    {
+        <section class="page-heading"><p class="eyebrow">STAFF DEMO · SAMPLE DATA</p><h1>Reservation desk</h1><p>Review demo requests and change their status. This page is not protected by a real login.</p></section>
+        <section class="content-section narrow-section">
+            <div class="desk-summary"><span>Pending: <strong>@reservations.Count(r => r.Status == "Pending")</strong></span><span>Approved: <strong>@reservations.Count(r => r.Status == "Approved")</strong></span></div>
+            @if (reservations.Count == 0)
+            {
+                <p class="empty-message">No requests in this app session yet. Submit a demo request from the Reservations page.</p>
+            }
+            else
+            {
+                <div class="table-wrap"><table><thead><tr><th>Guest</th><th>Dates</th><th>Stay</th><th>Guests</th><th>Payment reference</th><th>Status</th></tr></thead><tbody>
+                    @foreach (var reservation in reservations)
+                    {
+                        <tr><td>@reservation.GuestName<br /><small>@reservation.Contact</small></td><td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td><td>@reservation.StayName</td><td>@reservation.GuestCount</td><td>@(string.IsNullOrWhiteSpace(reservation.PaymentReference) ? "Not recorded" : reservation.PaymentReference)</td><td><select value="@reservation.Status" @onchange="e => ChangeStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option></select></td></tr>
+                    }
+                </tbody></table></div>
+            }
+            @if (!string.IsNullOrWhiteSpace(staffMessage)){<p class="notice">@staffMessage</p>}
+        </section>
+    }
+</main>
+
+<footer class="site-footer"><span>Roven's Place · Capstone prototype</span><span>Demo only · no real reservations are sent</span></footer>
+
+<button class="assistant-button" @onclick="ToggleAssistant">@(showAssistant ? "Close guest help" : "Guest help")</button>
+@if (showAssistant)
+{
+    <aside class="assistant-panel" aria-label="Guest FAQ assistant">
+        <div class="assistant-heading"><div><strong>Guest FAQ assistant</strong><small>Prototype answers · no AI service connected</small></div><button class="close-button" @onclick="ToggleAssistant" aria-label="Close">×</button></div>
+        <div class="assistant-messages">
+            @foreach (var message in chatMessages)
+            {
+                <p class="@(message.FromGuest ? "guest-message" : "assistant-message")">@message.Text</p>
+            }
+        </div>
+        <div class="quick-questions"><button @onclick="AskReservationQuestion">How do I request a stay?</button><button @onclick="AskRateQuestion">What are the rates?</button></div>
+        <form class="assistant-form" @onsubmit="SendQuestion" @onsubmit:preventDefault="true"><input @bind="question" placeholder="Ask a question" aria-label="Ask a question" /><button type="submit">Send</button></form>
+    </aside>
+}
+
+@code {
+    private string currentPage = "home";
+    private string checkInValue = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string checkOutValue = DateOnly.FromDateTime(DateTime.Today.AddDays(2)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private int guestCount = 2;
+    private string selectedStayId = "";
+    private string guestName = "";
+    private string guestContact = "";
+    private string paymentReference = "";
+    private string formMessage = "";
+    private string staffMessage = "";
+    private string staffUsername = "";
+    private string staffPassword = "";
+    private string loginMessage = "";
+    private bool showReservationForm;
+    private bool showAssistant;
+    private string question = "";
+
+    private readonly List<StayOption> stays = new()
+    {
+        new("cottage", "Cottage listing (sample)", "Cottage photo; exact bookable unit and occupancy need confirmation.", "/images/Cottage%204.jpg"),
+        new("room", "Guest room (sample)", "Room photo; exact room type and occupancy need confirmation.", "/images/Room%202.jpg"),
+        new("building", "Main building (photo)", "Building photo; which rooms can be booked needs confirmation.", "/images/Rovens%20place%20building.jpg")
+    };
+
+    private readonly List<Photo> cottagePhotos = new()
+    {
+        new("/images/Cottage%204.jpg", "Bamboo cottages"), new("/images/Cottage%203.jpg", "Cottages beneath the trees"),
+        new("/images/Cottage%202.jpg", "Cottages near the beach"), new("/images/Cottage.jpg", "Cottage area"),
+        new("/images/Beach%20Cottages.jpg", "Covered beachside tables")
+    };
+    private readonly List<Photo> roomPhotos = new()
+    {
+        new("/images/Room%201.jpg", "Guest room view 1"), new("/images/room%202.jpg", "Guest room view 2"),
+        new("/images/Room%203.jpg", "Guest room view 3"), new("/images/Room%204.jpg", "Guest room view 4"),
+        new("/images/Bathroom.jpg", "Bathroom")
+    };
+    private readonly List<Photo> facilityPhotos = new()
+    {
+        new("/images/Rovens%20place%20building.jpg", "Main resort building"), new("/images/Terrace.jpg", "Terrace with cooking area"),
+        new("/images/Terrace%202.jpg", "Covered terrace"), new("/images/cooking%20area.jpg", "Cooking area view 1"),
+        new("/images/cooking%20area%202.jpg", "Cooking area view 2"), new("/images/Beach%20with%20beutiful%20sunset%20background.jpg", "Beach at sunset")
+    };
+
+    private readonly List<Reservation> reservations = new();
+    private readonly List<ChatMessage> chatMessages = new() { new(false, "Hello! Ask about the reservation steps or resort details. For confirmed rates and policies, please contact resort staff.") };
+
+    private void GoHome() => currentPage = "home";
+    private void GoAvailability() { currentPage = "availability"; formMessage = ""; }
+    private void GoResort() => currentPage = "resort";
+    private void GoStaffLogin() { currentPage = "staff-login"; loginMessage = ""; }
+    private void GoStaff() { currentPage = "staff"; staffMessage = ""; }
+    private void ToggleAssistant() => showAssistant = !showAssistant;
+    private void UpdateCheckIn(ChangeEventArgs args) => checkInValue = args.Value?.ToString() ?? "";
+    private void UpdateCheckOut(ChangeEventArgs args) => checkOutValue = args.Value?.ToString() ?? "";
+    private void SearchAvailability() => formMessage = ValidDates() ? $"Showing sample results for {checkInValue} to {checkOutValue}, {guestCount} guest(s)." : "Enter a valid check-in and check-out date.";
+
+    private bool ValidDates()
+    {
+        return DateOnly.TryParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var checkIn)
+            && DateOnly.TryParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var checkOut)
+            && checkIn >= DateOnly.FromDateTime(DateTime.Today)
+            && checkOut > checkIn;
+    }
+
+    private bool IsAvailable(string stayId)
+    {
+        if (!ValidDates()) return false;
+        var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        return !reservations.Any(r => r.StayId == stayId && r.Status == "Approved" && checkIn < r.CheckOut && checkOut > r.CheckIn);
+    }
+
+    private void StartReservation(string stayId)
+    {
+        if (!ValidDates()) { formMessage = "Enter valid dates before requesting a stay."; return; }
+        if (!IsAvailable(stayId)) { formMessage = "This sample listing has an approved request for those dates."; return; }
+        selectedStayId = stayId;
+        showReservationForm = true;
+        formMessage = "";
+    }
+
+    private void SubmitReservation()
+    {
+        if (!ValidDates()) { formMessage = "Enter a valid check-in and check-out date."; return; }
+        var stay = stays.FirstOrDefault(s => s.Id == selectedStayId);
+        if (stay is null) { formMessage = "Choose a sample accommodation."; return; }
+        if (!IsAvailable(stay.Id)) { formMessage = "This sample listing is no longer available for those dates."; return; }
+        var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        reservations.Add(new Reservation(guestName.Trim(), guestContact.Trim(), guestCount, stay.Id, stay.Name, checkIn, checkOut, paymentReference.Trim(), "Pending"));
+        formMessage = "Demo request added to this app session for staff review.";
+        guestName = ""; guestContact = ""; paymentReference = ""; showReservationForm = false;
+    }
+
+    private void CancelReservation() { showReservationForm = false; formMessage = ""; }
+    private void ShowLoginNotice() => loginMessage = "Sign-in is a visual prototype and does not verify an account yet. Use the demo desk button below.";
+
+    private void ChangeStatus(Reservation reservation, ChangeEventArgs args)
+    {
+        var newStatus = args.Value?.ToString() ?? "Pending";
+        if (newStatus == "Approved" && reservations.Any(other => other != reservation && other.StayId == reservation.StayId && other.Status == "Approved" && reservation.CheckIn < other.CheckOut && reservation.CheckOut > other.CheckIn))
+        {
+            staffMessage = "That date range conflicts with another approved demo request.";
+            return;
+        }
+        reservation.Status = newStatus;
+        staffMessage = "Demo status updated.";
+    }
+
+    private void AskReservationQuestion() => AddAssistantAnswer("How do I request a stay?");
+    private void AskRateQuestion() => AddAssistantAnswer("What are the rates?");
+
+    private void SendQuestion()
+    {
+        if (string.IsNullOrWhiteSpace(question)) return;
+        AddAssistantAnswer(question.Trim());
+        question = "";
+    }
+
+    private void AddAssistantAnswer(string text)
+    {
+        chatMessages.Add(new(true, text));
+        var lower = text.ToLowerInvariant();
+        var answer = lower.Contains("reservation") || lower.Contains("request") || lower.Contains("book")
+            ? "Choose dates on the Reservations page, select a sample listing, and submit the request. In this prototype it stays in the current app session."
+            : lower.Contains("rate") || lower.Contains("price") || lower.Contains("cost")
+                ? "Rates have not been confirmed yet. Please contact resort staff for current prices."
+                : lower.Contains("available") || lower.Contains("date")
+                    ? "Use the Reservations page to enter dates. The current availability is sample data only."
+                    : "That information still needs confirmation from resort staff. The prototype FAQ does not connect to an AI service.";
+        chatMessages.Add(new(false, answer));
+    }
+
+    private record StayOption(string Id, string Name, string Description, string Image);
+    private record Photo(string Image, string Caption);
+    private record ChatMessage(bool FromGuest, string Text);
+    private class Reservation(string guestName, string contact, int guestCount, string stayId, string stayName, DateOnly checkIn, DateOnly checkOut, string paymentReference, string status)
+    {
+        public string GuestName { get; } = guestName;
+        public string Contact { get; } = contact;
+        public int GuestCount { get; } = guestCount;
+        public string StayId { get; } = stayId;
+        public string StayName { get; } = stayName;
+        public DateOnly CheckIn { get; } = checkIn;
+        public DateOnly CheckOut { get; } = checkOut;
+        public string PaymentReference { get; } = paymentReference;
+        public string Status { get; set; } = status;
+    }
+}

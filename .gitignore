@@ -1,0 +1,5 @@
+# Keep this repository limited to the web app folder.
+*
+!.gitignore
+!RovensPlaceSystem/
+!RovensPlaceSystem/**

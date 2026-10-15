@@ -156,6 +156,12 @@ button { cursor: pointer; }
 .stay-card-copy { padding: 16px 18px 20px; }
 .stay-card h3 { margin: 0 0 7px; font-family: Georgia, serif; font-size: 21px; font-weight: 400; }
 .stay-card p { margin: 0 0 12px; color: #68756e; font-size: 14px; }
+.rate-text { color: #31564a !important; font-size: 13px !important; }
+.rate-card, .contact-card { padding: 18px; border: 1px solid #e7e3d9; background: #fffefa; }
+.rate-card h3, .contact-card h2 { margin: 0 0 8px; font-family: Georgia, serif; font-weight: 400; }
+.rate-card p, .contact-card p { margin: 0 0 10px; color: #68756e; font-size: 14px; }
+.contact-card { margin: 26px 0 38px; }
+.contact-card a { color: #173d35; font-weight: 700; }
 .prototype-note { margin-top: 18px; color: #758078; font-size: 12px; }
 
 .search-box {

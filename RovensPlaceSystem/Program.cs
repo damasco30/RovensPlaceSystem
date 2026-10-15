@@ -1,6 +1,13 @@
 using RovensPlaceSystem.Components;
+using RovensPlaceSystem.Data;
+using Microsoft.EntityFrameworkCore;
+using RovensPlaceSystem.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+var databaseConnection = builder.Configuration.GetConnectionString("DefaultConnection");
+builder.Services.AddDbContext<RovensPlaceDbContext>(options => options.UseSqlite(databaseConnection));
+builder.Services.AddScoped<ReservationService>();
 
 // Add services to the container.
 builder.Services.AddRazorComponents()

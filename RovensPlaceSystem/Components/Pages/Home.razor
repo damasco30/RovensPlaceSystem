@@ -1,6 +1,8 @@
 @page "/"
 @rendermode InteractiveServer
 @using System.Globalization
+@using RovensPlaceSystem.Services
+@inject ReservationService ReservationService
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
@@ -25,7 +27,7 @@
             <div class="welcome-text">
                 <p class="eyebrow">CAPSTONE SYSTEM PROTOTYPE</p>
                 <h1>Welcome to<br /><em>Roven's Place</em></h1>
-                <p>View resort information, check sample dates, and send a reservation request for staff review.</p>
+                <p>Explore the resort, check sample dates, and send a reservation request for staff review.</p>
                 <button class="primary-button" @onclick="GoAvailability">Check availability</button>
             </div>
         </section>
@@ -41,24 +43,35 @@
                     </article>
                 }
             </div>
-            <p class="prototype-note">Sample listing labels only. Resort staff still need to confirm which units can be booked, occupancy, rates, and policies.</p>
+            <p class="prototype-note">Sample listings only. Exact unit counts and some rates still need confirmation from the resort.</p>
         </section>
     }
     else if (currentPage == "availability")
     {
-        <section class="page-heading"><p class="eyebrow">GUEST RESERVATION</p><h1>Check sample availability</h1><p>Choose dates and guest count. This demo checks requests saved during this app session.</p></section>
+        <section class="page-heading"><p class="eyebrow">GUEST RESERVATION</p><h1>Check sample availability</h1><p>Choose dates and guest count. Check-in is reported as 2:00 PM and check-out as 12:00 noon. This demo uses sample availability only.</p></section>
         <section class="content-section narrow-section">
             <div class="search-box">
                 <label>Check-in date<input type="date" value="@checkInValue" @onchange="UpdateCheckIn" /></label>
                 <label>Check-out date<input type="date" value="@checkOutValue" @onchange="UpdateCheckOut" /></label>
-                <label>Guests<select @bind="guestCount"><option value="1">1 guest</option><option value="2">2 guests</option><option value="3">3 guests</option><option value="4">4 guests</option><option value="5">5 guests</option><option value="6">6 guests</option></select></label>
+                <label>Guests
+                    <select value="@guestCountSelection" @onchange="ChangeGuestCountSelection">
+                        @for (var count = 1; count <= 15; count++)
+                        {
+                            <option value="@count">@count @(count == 1 ? "guest" : "guests")</option>
+                        }
+                        <option value="custom">16 or more — enter exact number</option>
+                    </select>
+                </label>
+                @if (guestCountSelection == "custom")
+                {
+                    <label>Exact number of guests
+                        <input type="number" @bind="guestCount" min="16" step="1" required />
+                        <small>For larger groups, resort staff must confirm capacity and availability.</small>
+                    </label>
+                }
                 <button class="primary-button" @onclick="SearchAvailability">Search</button>
             </div>
-            @if (!string.IsNullOrWhiteSpace(formMessage))
-            {
-                <p class="notice">@formMessage</p>
-            }
-            <h2 class="subheading">Sample accommodation listings</h2>
+            <h2 class="subheading">Accommodation options</h2>
             <div class="stay-grid">
                 @foreach (var stay in stays)
                 {
@@ -67,6 +80,7 @@
                         <div class="stay-card-copy">
                             <h3>@stay.Name</h3>
                             <p>@stay.Description</p>
+                            <p class="rate-text"><strong>Rate:</strong> @stay.RateSummary</p>
                             <p class="status-text">@(IsAvailable(stay.Id) ? "Available in demo" : "Not available for those dates")</p>
                             <button class="secondary-button" @onclick="() => StartReservation(stay.Id)">Request this stay</button>
                         </div>
@@ -78,25 +92,46 @@
             {
                 <section class="form-card">
                     <h2>Reservation request</h2>
-                    <p>Use sample details only. This request stays in this app session and is not sent to the resort.</p>
+                    <p>Use sample details only. This request stays in this app session and is not sent to the resort. No payment is collected in this system; contact the resort directly about payment.</p>
                     <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                         <label>Full name<input @bind="guestName" required maxlength="80" /></label>
                         <label>Phone or Messenger<input @bind="guestContact" required maxlength="80" /></label>
-                        <label>Accommodation<select @bind="selectedStayId"><option value="">Choose a sample listing</option>@foreach (var stay in stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
-                        <label>GCash reference (demo only, optional)<input @bind="paymentReference" maxlength="60" placeholder="Do not enter a real reference" /></label>
+                        <label>Accommodation<select @bind="selectedStayId" required><option value="">Choose an accommodation</option>@foreach (var stay in stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
                         <div class="button-row"><button class="primary-button" type="submit">Send demo request</button><button class="secondary-button" type="button" @onclick="CancelReservation">Cancel</button></div>
                     </form>
                 </section>
+            }
+            @if (!string.IsNullOrWhiteSpace(formMessage))
+            {
+                <p class="notice" role="status">@formMessage</p>
             }
         </section>
     }
     else if (currentPage == "resort")
     {
-        <section class="page-heading"><p class="eyebrow">ROVEN'S PLACE RESORT</p><h1>Resort information</h1><p>Photos are from the project team. The details below need confirmation from resort staff.</p></section>
+        <section class="page-heading"><p class="eyebrow">ROVEN'S PLACE RESORT</p><h1>Resort information</h1><p>Details below are based on information provided to the project. Contact the resort to confirm current rates, availability, and policies.</p></section>
         <section class="content-section">
+            <h2 class="subheading">Accommodation and reported rates</h2>
+            <div class="stay-grid">
+                @foreach (var stay in stays)
+                {
+                    <article class="rate-card"><h3>@stay.Name</h3><p>@stay.Description</p><p class="rate-text"><strong>Reported rate:</strong> @stay.RateSummary</p></article>
+                }
+            </div>
+            <p class="prototype-note">Single Fan Kubo rates are reported by guest-count tier. Other accommodation rates may also vary by guest count, but exact amounts need to be confirmed directly with the resort.</p>
+            <div class="contact-card">
+                <h2>Need a confirmed answer?</h2>
+                <p>Call or text the resort: <a href="tel:09279957606">0927 995 7606</a> or <a href="tel:09061078860">0906 107 8860</a>.</p>
+                <p>You can also message the official <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Cabongaoan Beach - Roven's Place</a> Facebook page.</p>
+                <p class="prototype-note">Contact details were provided to the project and should be confirmed by the resort before public use.</p>
+            </div>
             <h2 class="subheading">Cottages and beach area</h2>
             <div class="photo-grid">
                 @foreach (var photo in cottagePhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+            </div>
+            <h2 class="subheading">Twin Kubo photos</h2>
+            <div class="photo-grid">
+                @foreach (var photo in twinKuboPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
             </div>
             <h2 class="subheading">Guest room and bathroom</h2>
             <div class="photo-grid">
@@ -106,7 +141,7 @@
             <div class="photo-grid">
                 @foreach (var photo in facilityPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
             </div>
-            <p class="prototype-note">Room names, capacity, rates, amenities, check-in times, and policies must be confirmed before this content is treated as official.</p>
+            <p class="prototype-note">The number of units for some accommodation types, exact capacities, amenities, and policies still need confirmation.</p>
         </section>
     }
     else if (currentPage == "staff-login")
@@ -126,17 +161,37 @@
     {
         <section class="page-heading"><p class="eyebrow">STAFF DEMO · SAMPLE DATA</p><h1>Reservation desk</h1><p>Review demo requests and change their status. This page is not protected by a real login.</p></section>
         <section class="content-section narrow-section">
+            <button class="secondary-button" @onclick="ToggleArchivedReservations">@(showArchivedReservations ? "Show active requests" : "Show archived requests")</button>
             <div class="desk-summary"><span>Pending: <strong>@reservations.Count(r => r.Status == "Pending")</strong></span><span>Approved: <strong>@reservations.Count(r => r.Status == "Approved")</strong></span></div>
             @if (reservations.Count == 0)
             {
-                <p class="empty-message">No requests in this app session yet. Submit a demo request from the Reservations page.</p>
+                <p class="empty-message">@(showArchivedReservations ? "There are no archived requests." : "There are no active requests yet. Submit a request from the Reservations page.")</p>
             }
             else
             {
-                <div class="table-wrap"><table><thead><tr><th>Guest</th><th>Dates</th><th>Stay</th><th>Guests</th><th>Payment reference</th><th>Status</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>Guest</th><th>Dates</th><th>Stay</th><th>Guests</th><th>Status</th><th>Actions</th></tr></thead><tbody>
                     @foreach (var reservation in reservations)
                     {
-                        <tr><td>@reservation.GuestName<br /><small>@reservation.Contact</small></td><td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td><td>@reservation.StayName</td><td>@reservation.GuestCount</td><td>@(string.IsNullOrWhiteSpace(reservation.PaymentReference) ? "Not recorded" : reservation.PaymentReference)</td><td><select value="@reservation.Status" @onchange="e => ChangeStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option></select></td></tr>
+                        <tr>
+                            <td>@reservation.GuestName<br /><small>@reservation.Contact</small></td>
+                            <td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td>
+                            <td>@reservation.StayName</td>
+                            <td>@reservation.GuestCount</td>
+                            <td><select value="@reservation.Status" @onchange="e => ChangeStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option></select></td>
+                            <td>
+                                <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">@(showArchivedReservations ? "Restore" : "Archive")</button>
+                                @if (reservationIdToDelete == reservation.Id)
+                                {
+                                    <p>Delete permanently?</p>
+                                    <button class="secondary-button" @onclick="() => DeleteReservation(reservation)">Confirm delete</button>
+                                    <button class="secondary-button" @onclick="CancelDelete">Keep</button>
+                                }
+                                else
+                                {
+                                    <button class="secondary-button" @onclick="() => RequestDelete(reservation)">Delete</button>
+                                }
+                            </td>
+                        </tr>
                     }
                 </tbody></table></div>
             }
@@ -168,10 +223,10 @@
     private string checkInValue = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string checkOutValue = DateOnly.FromDateTime(DateTime.Today.AddDays(2)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private int guestCount = 2;
+    private string guestCountSelection = "2";
     private string selectedStayId = "";
     private string guestName = "";
     private string guestContact = "";
-    private string paymentReference = "";
     private string formMessage = "";
     private string staffMessage = "";
     private string staffUsername = "";
@@ -180,12 +235,16 @@
     private bool showReservationForm;
     private bool showAssistant;
     private string question = "";
+    private bool showArchivedReservations;
+    private int? reservationIdToDelete;
 
     private readonly List<StayOption> stays = new()
     {
-        new("cottage", "Cottage listing (sample)", "Cottage photo; exact bookable unit and occupancy need confirmation.", "/images/Cottage%204.jpg"),
-        new("room", "Guest room (sample)", "Room photo; exact room type and occupancy need confirmation.", "/images/Room%202.jpg"),
-        new("building", "Main building (photo)", "Building photo; which rooms can be booked needs confirmation.", "/images/Rovens%20place%20building.jpg")
+        new("single-kubo", "Single Fan Kubo", "Fan-cooled accommodation; reported guest capacity is up to 6.", "₱1,500 for 2–3 guests; ₱2,000 for 4; ₱2,500 for 5–6 guests per day." , "/images/Cottage%204.jpg"),
+        new("twin-kubo", "Twin Fan Kubo", "2 units reported: TK1A-1B and TK2A-2B. Each unit has 2 rooms, with 4–6 people per room (8–12 people total per Twin Kubo).", "₱3,500 flat rate per Twin Kubo (as shown in the resort video).", "/images/twin%20kubo%20a2.jpg"),
+        new("aircon-room", "Air-Conditioned Room", "Air-conditioned room; exact capacity and included amenities need confirmation.", "Guest-count pricing will follow the tiered approach; contact the resort for this room's exact rates.", "/images/Room%202.jpg"),
+        new("open-cottage", "Open Cottage · Day Use", "For daytime resting and spending time near the beach.", "Reported estimates differ; contact the resort for the current rate.", "/images/Beach%20Cottages.jpg"),
+        new("camping", "Tent Camping", "Beachfront tent camping. Ask the resort where tents may be pitched.", "Tent fee varies by date/booking; contact the resort for the current amount.", "/images/cabongawan%20tent.jpg")
     };
 
     private readonly List<Photo> cottagePhotos = new()
@@ -193,6 +252,20 @@
         new("/images/Cottage%204.jpg", "Bamboo cottages"), new("/images/Cottage%203.jpg", "Cottages beneath the trees"),
         new("/images/Cottage%202.jpg", "Cottages near the beach"), new("/images/Cottage.jpg", "Cottage area"),
         new("/images/Beach%20Cottages.jpg", "Covered beachside tables")
+    };
+    private readonly List<Photo> twinKuboPhotos = new()
+    {
+        new("/images/twin%20kubo%201.jpg", "Twin Kubo exterior"),
+        new("/images/twin%20kubo%202.jpg", "Open seating area inside a Twin Kubo"),
+        new("/images/twin%20kubo%203.jpg", "Twin Kubo sleeping area"),
+        new("/images/twin%20kubo%204.jpg", "View from a Twin Kubo toward the beach"),
+        new("/images/twin%20kubo%205.jpg", "Twin Kubo bedroom"),
+        new("/images/twin%20kubo%20a1.jpg", "Twin Kubo exterior by the beach"),
+        new("/images/twin%20kubo%20a2.jpg", "Twin Kubo interior with fan and beds"),
+        new("/images/twin%20kubo%20a3.jpg", "Covered seating area at a Twin Kubo"),
+        new("/images/twin%20kubo%20a4.jpg", "Twin Kubo beside the beach"),
+        new("/images/twin%20kubo%20a5.jpg", "Twin Kubo bedroom with beds"),
+        new("/images/twin%20kubo%20a6.jpg", "View from inside a Twin Kubo")
     };
     private readonly List<Photo> roomPhotos = new()
     {
@@ -207,18 +280,67 @@
         new("/images/cooking%20area%202.jpg", "Cooking area view 2"), new("/images/Beach%20with%20beutiful%20sunset%20background.jpg", "Beach at sunset")
     };
 
-    private readonly List<Reservation> reservations = new();
+    private List<Reservation> reservations = new();
     private readonly List<ChatMessage> chatMessages = new() { new(false, "Hello! Ask about the reservation steps or resort details. For confirmed rates and policies, please contact resort staff.") };
 
     private void GoHome() => currentPage = "home";
     private void GoAvailability() { currentPage = "availability"; formMessage = ""; }
     private void GoResort() => currentPage = "resort";
     private void GoStaffLogin() { currentPage = "staff-login"; loginMessage = ""; }
-    private void GoStaff() { currentPage = "staff"; staffMessage = ""; }
+    private async Task GoStaff()
+    {
+        currentPage = "staff";
+        staffMessage = "";
+
+        reservationIdToDelete = null;
+        var savedReservations = await ReservationService.GetReservationsAsync(showArchivedReservations);
+
+        reservations = savedReservations.Select(reservation => new Reservation(
+            reservation.GuestName,
+            reservation.ContactNumber,
+            reservation.GuestCount,
+            reservation.AccommodationTypeId switch
+            {
+                1 => "single-kubo",
+                2 => "twin-kubo",
+                3 => "aircon-room",
+                5 => "open-cottage",
+                6 => "camping",
+                _ => "unknown"
+            },
+            reservation.AccommodationType.Name,
+            reservation.CheckInDate,
+            reservation.CheckOutDate,
+            reservation.Status
+            ){ Id = reservation.Id, IsArchived = reservation.IsArchived }).ToList();
+    }
+    private async Task ToggleArchivedReservations()
+    {
+        showArchivedReservations = !showArchivedReservations;
+        await GoStaff();
+    }
     private void ToggleAssistant() => showAssistant = !showAssistant;
     private void UpdateCheckIn(ChangeEventArgs args) => checkInValue = args.Value?.ToString() ?? "";
     private void UpdateCheckOut(ChangeEventArgs args) => checkOutValue = args.Value?.ToString() ?? "";
-    private void SearchAvailability() => formMessage = ValidDates() ? $"Showing sample results for {checkInValue} to {checkOutValue}, {guestCount} guest(s)." : "Enter a valid check-in and check-out date.";
+    private void ChangeGuestCountSelection(ChangeEventArgs args)
+    {
+        guestCountSelection = args.Value?.ToString() ?? "2";
+        if (guestCountSelection == "custom")
+        {
+            if (guestCount < 16) guestCount = 16;
+        }
+        else if (int.TryParse(guestCountSelection, out var count))
+        {
+            guestCount = count;
+        }
+    }
+    private void SearchAvailability()
+    {
+        if (!ValidGuestCount()) { formMessage = "For groups of 16 or more, enter the exact number of guests."; return; }
+        formMessage = ValidDates() ? $"Showing sample results for {checkInValue} to {checkOutValue}, {guestCount} guest(s)." : "Enter a valid check-in and check-out date.";
+    }
+
+    private bool ValidGuestCount() => guestCountSelection != "custom" || guestCount >= 16;
 
     private bool ValidDates()
     {
@@ -245,36 +367,111 @@
         formMessage = "";
     }
 
-    private void SubmitReservation()
+    private async Task SubmitReservation()
     {
+        if (!ValidGuestCount()) { formMessage = "For groups of 16 or more, enter the exact number of guests."; return; }
         if (!ValidDates()) { formMessage = "Enter a valid check-in and check-out date."; return; }
         var stay = stays.FirstOrDefault(s => s.Id == selectedStayId);
         if (stay is null) { formMessage = "Choose a sample accommodation."; return; }
         if (!IsAvailable(stay.Id)) { formMessage = "This sample listing is no longer available for those dates."; return; }
         var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        reservations.Add(new Reservation(guestName.Trim(), guestContact.Trim(), guestCount, stay.Id, stay.Name, checkIn, checkOut, paymentReference.Trim(), "Pending"));
-        formMessage = "Demo request added to this app session for staff review.";
-        guestName = ""; guestContact = ""; paymentReference = ""; showReservationForm = false;
+        var accommodationTypeId = stay.Id switch
+        {
+            "single-kubo" => 1,
+            "twin-kubo" => 2,
+            "aircon-room" => 3,
+            "open-cottage" => 5,
+            "camping" => 6,
+            _ => throw new InvalidOperationException("Unknown accommodation type.")
+        };
+
+        var databaseReservation = new RovensPlaceSystem.Models.Reservation
+        {
+            GuestName = guestName.Trim(),
+            ContactNumber = guestContact.Trim(),
+            CheckInDate = checkIn,
+            CheckOutDate = checkOut,
+            GuestCount = guestCount,
+            AccommodationTypeId = accommodationTypeId,
+            Status = "Pending"
+        };
+
+        await ReservationService.AddReservationAsync(databaseReservation);
+
+        reservations.Add(new Reservation(guestName.Trim(), guestContact.Trim(), guestCount, stay.Id, stay.Name, checkIn, checkOut, "Pending"));
+        formMessage = "Your reservation request was submitted successfully and is pending staff review. It is not confirmed yet.";
+        guestName = ""; guestContact = ""; showReservationForm = false;
     }
 
     private void CancelReservation() { showReservationForm = false; formMessage = ""; }
     private void ShowLoginNotice() => loginMessage = "Sign-in is a visual prototype and does not verify an account yet. Use the demo desk button below.";
 
-    private void ChangeStatus(Reservation reservation, ChangeEventArgs args)
+    private async Task ChangeStatus(Reservation reservation, ChangeEventArgs args)
     {
         var newStatus = args.Value?.ToString() ?? "Pending";
-        if (newStatus == "Approved" && reservations.Any(other => other != reservation && other.StayId == reservation.StayId && other.Status == "Approved" && reservation.CheckIn < other.CheckOut && reservation.CheckOut > other.CheckIn))
+
+        if (newStatus == "Approved" && reservations.Any(other =>
+            other != reservation &&
+            other.StayId == reservation.StayId &&
+            other.Status == "Approved" &&
+            reservation.CheckIn < other.CheckOut &&
+            reservation.CheckOut > other.CheckIn))
         {
             staffMessage = "That date range conflicts with another approved demo request.";
             return;
         }
+
+        var saved = await ReservationService.UpdateReservationStatusAsync(
+            reservation.Id,
+            newStatus);
+
+        if (!saved)
+        {
+            staffMessage = "Could not find that reservation in the database. Reopen the staff desk and try again.";
+            return;
+        }
+
         reservation.Status = newStatus;
-        staffMessage = "Demo status updated.";
+        staffMessage = "Reservation status saved.";
+    }
+
+    private async Task ArchiveReservation(Reservation reservation)
+    {
+        var archive = !showArchivedReservations;
+        var saved = await ReservationService.SetReservationArchivedAsync(reservation.Id, archive);
+
+        if (!saved)
+        {
+            staffMessage = "Could not update that request. Reopen the staff desk and try again.";
+            return;
+        }
+
+        reservations.Remove(reservation);
+        staffMessage = archive ? "Request archived. You can find it under archived requests." : "Request restored to active requests.";
+    }
+
+    private void RequestDelete(Reservation reservation) => reservationIdToDelete = reservation.Id;
+    private void CancelDelete() => reservationIdToDelete = null;
+
+    private async Task DeleteReservation(Reservation reservation)
+    {
+        var deleted = await ReservationService.DeleteReservationAsync(reservation.Id);
+
+        if (!deleted)
+        {
+            staffMessage = "Could not find that request in the database.";
+            reservationIdToDelete = null;
+            return;
+        }
+
+        reservations.Remove(reservation);
+        reservationIdToDelete = null;
+        staffMessage = "Request permanently deleted.";
     }
 
     private void AskReservationQuestion() => AddAssistantAnswer("How do I request a stay?");
-    private void AskRateQuestion() => AddAssistantAnswer("What are the rates?");
+    private void AskRateQuestion() => AddAssistantAnswer("What are the Single Fan Kubo rates?");
 
     private void SendQuestion()
     {
@@ -288,20 +485,24 @@
         chatMessages.Add(new(true, text));
         var lower = text.ToLowerInvariant();
         var answer = lower.Contains("reservation") || lower.Contains("request") || lower.Contains("book")
-            ? "Choose dates on the Reservations page, select a sample listing, and submit the request. In this prototype it stays in the current app session."
-            : lower.Contains("rate") || lower.Contains("price") || lower.Contains("cost")
-                ? "Rates have not been confirmed yet. Please contact resort staff for current prices."
+            ? "Choose dates on the Reservations page, select an accommodation, and submit a request. It stays in this prototype session and is not sent to the resort. Staff must review it; it is not automatically confirmed."
+            : lower.Contains("single fan") || lower.Contains("single kubo") || lower.Contains("fan kubo")
+                ? "The reported Single Fan Kubo rate is ₱1,500 per day for 2–3 guests, ₱2,000 for 4 guests, and ₱2,500 for 5–6 guests. Please contact the resort to confirm the current rate."
+                : lower.Contains("rate") || lower.Contains("price") || lower.Contains("cost")
+                    ? "The reported Single Fan Kubo rate is ₱1,500 per day for 2–3 guests, ₱2,000 for 4 guests, and ₱2,500 for 5–6 guests. Other accommodation rates need confirmation. Please call or text 0927 995 7606 or 0906 107 8860, or message the official Cabongaoan Beach - Roven's Place Facebook page."
                 : lower.Contains("available") || lower.Contains("date")
-                    ? "Use the Reservations page to enter dates. The current availability is sample data only."
-                    : "That information still needs confirmation from resort staff. The prototype FAQ does not connect to an AI service.";
+                    ? "Use the Reservations page to enter dates. Availability shown is sample data only; staff must confirm a real booking."
+                : "I don't have a confirmed answer for that. Please call or text 0927 995 7606 or 0906 107 8860, or message the official Cabongaoan Beach - Roven's Place Facebook page. This prototype FAQ is not connected to an AI service.";
         chatMessages.Add(new(false, answer));
     }
 
-    private record StayOption(string Id, string Name, string Description, string Image);
+    private record StayOption(string Id, string Name, string Description, string RateSummary, string Image);
     private record Photo(string Image, string Caption);
     private record ChatMessage(bool FromGuest, string Text);
-    private class Reservation(string guestName, string contact, int guestCount, string stayId, string stayName, DateOnly checkIn, DateOnly checkOut, string paymentReference, string status)
+    private class Reservation(string guestName, string contact, int guestCount, string stayId, string stayName, DateOnly checkIn, DateOnly checkOut, string status)
     {
+        public int Id { get; set; }
+        public bool IsArchived { get; set; }
         public string GuestName { get; } = guestName;
         public string Contact { get; } = contact;
         public int GuestCount { get; } = guestCount;
@@ -309,7 +510,6 @@
         public string StayName { get; } = stayName;
         public DateOnly CheckIn { get; } = checkIn;
         public DateOnly CheckOut { get; } = checkOut;
-        public string PaymentReference { get; } = paymentReference;
         public string Status { get; set; } = status;
     }
 }

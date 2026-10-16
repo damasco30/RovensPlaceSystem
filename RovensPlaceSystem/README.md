@@ -32,6 +32,21 @@ dotnet ef database update
 
 The database file is excluded from Git. Each computer or deployment creates its own database when the migrations are applied.
 
+## AI guest inquiry setup
+
+The guest assistant uses Google's Gemini API and answers from resort information included in `Services/GuestInquiryService.cs`. The API key must stay private and must not be committed to Git.
+
+For local development in PowerShell, set the key in the terminal before starting the app:
+
+```powershell
+$env:GEMINI_API_KEY = "your-key"
+dotnet run
+```
+
+For the Render website, open the web service's **Environment** page, add `GEMINI_API_KEY` with the API key as its value, then save and deploy. The app reads the key from the environment; it is never sent to the browser.
+
+The free Gemini API tier has usage limits, and Google may use prompts sent through that tier to improve its products. The assistant therefore tells users not to enter personal or booking details. Use fictional information during evaluations.
+
 ## Reservation desk features and limits
 
 Reservation requests are saved with a **Pending** status. The staff desk loads saved requests and can update their status, archive or restore them, and permanently delete them after a confirmation step. Archived requests remain in the database.
@@ -42,4 +57,4 @@ Build and run the front end through the same .NET/Visual Studio toolchain. The R
 
 ## Prototype-only functions and limits
 
-The site also includes sample availability and scripted FAQ answers. It has no real account verification or AI service. The staff desk is not protected by authentication. Do not use it for real guest bookings. Unit-level availability, occupancy, rates, amenities, policies, booking rules, and payment handling must be confirmed and implemented before operational use.
+The site includes sample availability and an AI guest assistant that requires a Gemini API key. It has no real account verification. The staff desk is not protected by authentication. Do not use it for real guest bookings. Unit-level availability, occupancy, rates, amenities, policies, booking rules, and payment handling must be confirmed and implemented before operational use.

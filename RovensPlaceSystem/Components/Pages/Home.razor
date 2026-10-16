@@ -3,6 +3,7 @@
 @using System.Globalization
 @using RovensPlaceSystem.Services
 @inject ReservationService ReservationService
+@inject GuestInquiryService GuestInquiryService
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
@@ -206,15 +207,20 @@
 @if (showAssistant)
 {
     <aside class="assistant-panel" aria-label="Guest FAQ assistant">
-        <div class="assistant-heading"><div><strong>Guest FAQ assistant</strong><small>Prototype answers · no AI service connected</small></div><button class="close-button" @onclick="ToggleAssistant" aria-label="Close">×</button></div>
-        <div class="assistant-messages">
+        <div class="assistant-heading"><div><strong>AI guest assistant</strong><small>Answers use resort information; staff confirms bookings</small></div><button class="close-button" @onclick="ToggleAssistant" aria-label="Close">×</button></div>
+        <div class="assistant-messages" aria-live="polite">
             @foreach (var message in chatMessages)
             {
                 <p class="@(message.FromGuest ? "guest-message" : "assistant-message")">@message.Text</p>
             }
+            @if (isAssistantSending)
+            {
+                <p class="assistant-message">Checking resort information…</p>
+            }
         </div>
-        <div class="quick-questions"><button @onclick="AskReservationQuestion">How do I request a stay?</button><button @onclick="AskRateQuestion">What are the rates?</button></div>
-        <form class="assistant-form" @onsubmit="SendQuestion" @onsubmit:preventDefault="true"><input @bind="question" placeholder="Ask a question" aria-label="Ask a question" /><button type="submit">Send</button></form>
+        <div class="quick-questions"><button disabled="@isAssistantSending" @onclick="AskReservationQuestionAsync">How do I request a stay?</button><button disabled="@isAssistantSending" @onclick="AskRateQuestionAsync">What are the rates?</button></div>
+        <p class="assistant-privacy-note">Evaluation only: questions are sent to Google Gemini. On its free tier, Google may use prompts to improve its products. Don’t enter personal or booking details.</p>
+        <form class="assistant-form" @onsubmit="SendQuestionAsync" @onsubmit:preventDefault="true"><input @bind="question" maxlength="500" placeholder="Ask a question" aria-label="Ask a question" disabled="@isAssistantSending" /><button type="submit" disabled="@isAssistantSending">Send</button></form>
     </aside>
 }
 
@@ -234,6 +240,7 @@
     private string loginMessage = "";
     private bool showReservationForm;
     private bool showAssistant;
+    private bool isAssistantSending;
     private string question = "";
     private bool showArchivedReservations;
     private int? reservationIdToDelete;
@@ -470,30 +477,31 @@
         staffMessage = "Request permanently deleted.";
     }
 
-    private void AskReservationQuestion() => AddAssistantAnswer("How do I request a stay?");
-    private void AskRateQuestion() => AddAssistantAnswer("What are the Single Fan Kubo rates?");
+    private Task AskReservationQuestionAsync() => AskAssistantAsync("How do I request a stay?");
+    private Task AskRateQuestionAsync() => AskAssistantAsync("What are the Single Fan Kubo rates?");
 
-    private void SendQuestion()
+    private async Task SendQuestionAsync()
     {
-        if (string.IsNullOrWhiteSpace(question)) return;
-        AddAssistantAnswer(question.Trim());
+        if (isAssistantSending || string.IsNullOrWhiteSpace(question)) return;
+        var submittedQuestion = question.Trim();
         question = "";
+        await AskAssistantAsync(submittedQuestion);
     }
 
-    private void AddAssistantAnswer(string text)
+    private async Task AskAssistantAsync(string text)
     {
+        if (isAssistantSending) return;
         chatMessages.Add(new(true, text));
-        var lower = text.ToLowerInvariant();
-        var answer = lower.Contains("reservation") || lower.Contains("request") || lower.Contains("book")
-            ? "Choose dates on the Reservations page, select an accommodation, and submit a request. It stays in this prototype session and is not sent to the resort. Staff must review it; it is not automatically confirmed."
-            : lower.Contains("single fan") || lower.Contains("single kubo") || lower.Contains("fan kubo")
-                ? "The reported Single Fan Kubo rate is ₱1,500 per day for 2–3 guests, ₱2,000 for 4 guests, and ₱2,500 for 5–6 guests. Please contact the resort to confirm the current rate."
-                : lower.Contains("rate") || lower.Contains("price") || lower.Contains("cost")
-                    ? "The reported Single Fan Kubo rate is ₱1,500 per day for 2–3 guests, ₱2,000 for 4 guests, and ₱2,500 for 5–6 guests. Other accommodation rates need confirmation. Please call or text 0927 995 7606 or 0906 107 8860, or message the official Cabongaoan Beach - Roven's Place Facebook page."
-                : lower.Contains("available") || lower.Contains("date")
-                    ? "Use the Reservations page to enter dates. Availability shown is sample data only; staff must confirm a real booking."
-                : "I don't have a confirmed answer for that. Please call or text 0927 995 7606 or 0906 107 8860, or message the official Cabongaoan Beach - Roven's Place Facebook page. This prototype FAQ is not connected to an AI service.";
-        chatMessages.Add(new(false, answer));
+        isAssistantSending = true;
+        try
+        {
+            var answer = await GuestInquiryService.AskAsync(text);
+            chatMessages.Add(new(false, answer));
+        }
+        finally
+        {
+            isAssistantSending = false;
+        }
     }
 
     private record StayOption(string Id, string Name, string Description, string RateSummary, string Image);

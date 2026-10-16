@@ -241,6 +241,8 @@ th { background: #edf0e9; color: #29483e; }
 .guest-message { margin-left: auto; background: #e8d8bd; }
 .quick-questions { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 10px; }
 .quick-questions button { padding: 6px 8px; border: 1px solid #d9ded5; border-radius: 14px; background: white; color: #31564a; font-size: 11px; }
+.quick-questions button:disabled, .assistant-form button:disabled { opacity: .6; cursor: wait; }
+.assistant-privacy-note { margin: 0; padding: 0 12px 8px; color: #65716a; font-size: 10px; line-height: 1.4; }
 .assistant-form { display: flex; gap: 7px; padding: 12px; border-top: 1px solid #e7e3d9; }
 .assistant-form input { min-width: 0; }
 .assistant-form button { min-height: 40px; padding: 7px 12px; }

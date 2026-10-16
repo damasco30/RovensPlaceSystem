@@ -8,6 +8,10 @@ var builder = WebApplication.CreateBuilder(args);
 var databaseConnection = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<RovensPlaceDbContext>(options => options.UseSqlite(databaseConnection));
 builder.Services.AddScoped<ReservationService>();
+builder.Services.AddHttpClient<GuestInquiryService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(25);
+});
 
 // Add services to the container.
 builder.Services.AddRazorComponents()

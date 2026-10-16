@@ -32,7 +32,7 @@ public sealed class GuestInquiryService
             return "The AI guest assistant isn't connected yet. Please contact Roven's Place Resort directly.";
         }
 
-        var model = _configuration["Gemini:Model"] ?? "gemini-3.8-flash";
+        var model = _configuration["Gemini:Model"] ?? "gemini-3.5-flash-lite";
         List<Models.AssistantKnowledgeEntry> staffEntries;
         try
         {
@@ -100,7 +100,7 @@ public sealed class GuestInquiryService
                 maxOutputTokens = 512,
                 thinkingConfig = new
                 {
-                    thinkingLevel = "low"
+                    thinkingLevel = "minimal"
                 }
             }
         });

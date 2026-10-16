@@ -139,7 +139,7 @@ public sealed class GuestInquiryService
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             _logger.LogWarning("Gemini guest inquiry timed out.");
-            return FallbackMessage;
+            return "The assistant is taking longer than expected to respond. Please try again in a moment or contact the resort directly.";
         }
         catch (HttpRequestException exception)
         {

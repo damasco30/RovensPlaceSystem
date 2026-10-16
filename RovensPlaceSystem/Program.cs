@@ -11,7 +11,7 @@ builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<AssistantKnowledgeService>();
 builder.Services.AddHttpClient<GuestInquiryService>(client =>
 {
-    client.Timeout = TimeSpan.FromSeconds(25);
+    client.Timeout = TimeSpan.FromSeconds(60);
 });
 
 // Add services to the container.

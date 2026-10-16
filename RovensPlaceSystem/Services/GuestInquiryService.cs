@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -26,6 +27,14 @@ public sealed class GuestInquiryService
 
     public async Task<string> AskAsync(string question, CancellationToken cancellationToken = default)
     {
+        if (IsSimpleTimeQuestion(question))
+        {
+            var timeInPangasinan = DateTimeOffset.UtcNow
+                .ToOffset(TimeSpan.FromHours(8))
+                .ToString("h:mm tt", CultureInfo.InvariantCulture);
+            return $"It's currently {timeInPangasinan} in Pangasinan (Philippine Time).";
+        }
+
         var apiKey = _configuration["GEMINI_API_KEY"] ?? _configuration["Gemini:ApiKey"];
         if (string.IsNullOrWhiteSpace(apiKey))
         {
@@ -155,5 +164,42 @@ public sealed class GuestInquiryService
             _logger.LogWarning(exception, "Gemini guest inquiry returned an unreadable response.");
             return FallbackMessage;
         }
+    }
+
+    private static bool IsSimpleTimeQuestion(string question)
+    {
+        var normalizedQuestion = question.Trim().TrimEnd('?', '.', '!').ToLowerInvariant();
+        foreach (var locationSuffix in new[]
+        {
+            " at roven's place resort",
+            " at rovens place resort",
+            " at the resort",
+            " in the resort",
+            " there"
+        })
+        {
+            if (normalizedQuestion.EndsWith(locationSuffix, StringComparison.Ordinal))
+            {
+                normalizedQuestion = normalizedQuestion[..^locationSuffix.Length];
+                break;
+            }
+        }
+
+        return normalizedQuestion is
+            "what time is it" or
+            "what time is it now" or
+            "what time is it right now" or
+            "what time is it in the resort" or
+            "what time is it there" or
+            "what is the time" or
+            "what is the time now" or
+            "what is the time right now" or
+            "what's the time" or
+            "what's the time now" or
+            "what's the time right now" or
+            "current time" or
+            "current time please" or
+            "tell me the time" or
+            "tell me the time right now";
     }
 }

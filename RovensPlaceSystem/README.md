@@ -34,7 +34,7 @@ The database file is excluded from Git. Each computer or deployment creates its 
 
 ## AI guest inquiry setup
 
-The guest assistant uses Google's Gemini API and answers from resort information included in `Services/GuestInquiryService.cs`. The API key must stay private and must not be committed to Git.
+The guest assistant uses Google's Gemini API and follows the resort-topic rules in `Services/GuestInquiryService.cs`. Current staff-approved question-and-answer details are stored in the SQLite `AssistantKnowledgeEntries` table and included with each new inquiry. Staff can add, edit, and delete those details from the **AI information** section of the staff desk; changes apply to the next guest question without a code edit. The API key must stay private and must not be committed to Git.
 
 For local development in PowerShell, set the key in the terminal before starting the app:
 
@@ -51,7 +51,7 @@ The free Gemini API tier has usage limits, and Google may use prompts sent throu
 
 Reservation requests are saved with a **Pending** status. The staff desk loads saved requests and can update their status, archive or restore them, and permanently delete them after a confirmation step. Archived requests remain in the database.
 
-The staff sign-in screen is still a visual prototype and does not verify an account. The current approval check is not yet unit-specific: assigning a particular room or kubo and checking date conflicts against individual units remain to be implemented. Rates, capacities, and policies also require confirmation from the resort.
+The staff sign-in screen is still a visual prototype and does not verify an account. The AI information editor is therefore also publicly accessible in this prototype and must not be used with production information until authentication is added. The current approval check is not yet unit-specific: assigning a particular room or kubo and checking date conflicts against individual units remain to be implemented. Rates, capacities, and policies also require confirmation from the resort.
 
 Build and run the front end through the same .NET/Visual Studio toolchain. The Razor page uses C# event handlers; there is no project-authored JavaScript front end or JavaScript build step. Blazor loads its own runtime script to handle browser/server interactivity.
 

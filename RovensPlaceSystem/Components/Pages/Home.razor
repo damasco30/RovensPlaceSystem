@@ -1,9 +1,14 @@
 @page "/"
 @rendermode InteractiveServer
 @using System.Globalization
+@using System.Security.Cryptography
+@using System.Text
+@using RovensPlaceSystem.Models
 @using RovensPlaceSystem.Services
+@inject IConfiguration Configuration
 @inject ReservationService ReservationService
 @inject GuestInquiryService GuestInquiryService
+@inject AssistantKnowledgeService AssistantKnowledgeService
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
@@ -197,6 +202,83 @@
                 </tbody></table></div>
             }
             @if (!string.IsNullOrWhiteSpace(staffMessage)){<p class="notice">@staffMessage</p>}
+
+            <section class="ai-knowledge-section">
+                <div class="section-title">
+                    <div><p class="eyebrow">GUEST ASSISTANT</p><h2>AI information</h2></div>
+                </div>
+                <p>Add the current answer staff want the AI to use. Changes are saved to the database and used the next time a guest asks a question.</p>
+                @if (!KnowledgePasswordConfigured)
+                {
+                    <p class="notice">This editor is locked. The owner must add a private <code>STAFF_KNOWLEDGE_PASSWORD</code> environment variable in Render before staff can use it.</p>
+                }
+                else if (!knowledgeAccessGranted)
+                {
+                    <form class="knowledge-form knowledge-access-form" @onsubmit="UnlockKnowledgeEditorAsync" @onsubmit:preventDefault="true">
+                        <label>Staff access password
+                            <input @bind="knowledgePassword" type="password" autocomplete="current-password" required />
+                        </label>
+                        <button class="primary-button" type="submit">Open AI information editor</button>
+                    </form>
+                }
+                else
+                {
+                    <div class="button-row"><button class="secondary-button" type="button" @onclick="LockKnowledgeEditor">Lock AI information editor</button></div>
+                    <form class="knowledge-form" @onsubmit="SaveAssistantKnowledgeAsync" @onsubmit:preventDefault="true">
+                        <label>Question or topic
+                            <input @bind="knowledgeQuestion" maxlength="250" required placeholder="Example: What is the current Single Fan Kubo rate?" />
+                        </label>
+                        <label>Approved answer for the AI
+                            <textarea @bind="knowledgeAnswer" maxlength="2000" rows="4" required placeholder="Enter the current, staff-confirmed answer."></textarea>
+                        </label>
+                        <div class="button-row">
+                            <button class="primary-button" type="submit" disabled="@isKnowledgeSaving">@(editingKnowledgeId is null ? "Add information" : "Save changes")</button>
+                            @if (editingKnowledgeId is not null)
+                            {
+                                <button class="secondary-button" type="button" @onclick="CancelKnowledgeEdit">Cancel edit</button>
+                            }
+                        </div>
+                    </form>
+                    @if (!string.IsNullOrWhiteSpace(knowledgeMessage))
+                    {
+                        <p class="notice" role="status">@knowledgeMessage</p>
+                    }
+                    @if (knowledgeEntries.Count == 0)
+                    {
+                        <p class="empty-message">No staff-approved AI information has been added yet.</p>
+                    }
+                    else
+                    {
+                        <div class="knowledge-entry-list">
+                            @foreach (var entry in knowledgeEntries)
+                            {
+                                <article class="knowledge-entry">
+                                    <h3>@entry.Question</h3>
+                                    <p>@entry.Answer</p>
+                                    <small>Updated @FormatManilaTime(entry.UpdatedAtUtc) Manila time</small>
+                                    <div class="button-row">
+                                        <button class="secondary-button" type="button" @onclick="() => EditAssistantKnowledge(entry)">Edit</button>
+                                        @if (deletingKnowledgeId == entry.Id)
+                                        {
+                                            <span>Delete this AI information?</span>
+                                            <button class="secondary-button" type="button" @onclick="() => DeleteAssistantKnowledgeAsync(entry.Id)">Confirm delete</button>
+                                            <button class="secondary-button" type="button" @onclick="CancelKnowledgeDelete">Keep</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="secondary-button" type="button" @onclick="() => RequestKnowledgeDelete(entry.Id)">Delete</button>
+                                        }
+                                    </div>
+                                </article>
+                            }
+                        </div>
+                    }
+                }
+                @if (!string.IsNullOrWhiteSpace(knowledgeAccessMessage))
+                {
+                    <p class="notice" role="status">@knowledgeAccessMessage</p>
+                }
+            </section>
         </section>
     }
 </main>
@@ -244,6 +326,18 @@
     private string question = "";
     private bool showArchivedReservations;
     private int? reservationIdToDelete;
+    private List<AssistantKnowledgeEntry> knowledgeEntries = new();
+    private string knowledgeQuestion = "";
+    private string knowledgeAnswer = "";
+    private string knowledgeMessage = "";
+    private string knowledgePassword = "";
+    private string knowledgeAccessMessage = "";
+    private bool knowledgeAccessGranted;
+    private int? editingKnowledgeId;
+    private int? deletingKnowledgeId;
+    private bool isKnowledgeSaving;
+
+    private bool KnowledgePasswordConfigured => !string.IsNullOrWhiteSpace(Configuration["STAFF_KNOWLEDGE_PASSWORD"]);
 
     private readonly List<StayOption> stays = new()
     {
@@ -298,6 +392,7 @@
     {
         currentPage = "staff";
         staffMessage = "";
+        knowledgeMessage = "";
 
         reservationIdToDelete = null;
         var savedReservations = await ReservationService.GetReservationsAsync(showArchivedReservations);
@@ -320,6 +415,119 @@
             reservation.CheckOutDate,
             reservation.Status
             ){ Id = reservation.Id, IsArchived = reservation.IsArchived }).ToList();
+
+        if (knowledgeAccessGranted)
+            await LoadAssistantKnowledgeAsync();
+    }
+
+    private async Task UnlockKnowledgeEditorAsync()
+    {
+        var configuredPassword = Configuration["STAFF_KNOWLEDGE_PASSWORD"];
+        if (string.IsNullOrWhiteSpace(configuredPassword))
+        {
+            knowledgeAccessMessage = "The owner has not configured staff access yet.";
+            return;
+        }
+
+        var supplied = Encoding.UTF8.GetBytes(knowledgePassword);
+        var expected = Encoding.UTF8.GetBytes(configuredPassword);
+        knowledgePassword = "";
+        knowledgeAccessGranted = CryptographicOperations.FixedTimeEquals(supplied, expected);
+        knowledgeAccessMessage = knowledgeAccessGranted ? "" : "That password did not match. Try again.";
+        if (knowledgeAccessGranted)
+            await LoadAssistantKnowledgeAsync();
+    }
+
+    private void LockKnowledgeEditor()
+    {
+        knowledgeAccessGranted = false;
+        knowledgeEntries.Clear();
+        CancelKnowledgeEdit();
+        deletingKnowledgeId = null;
+        knowledgeAccessMessage = "AI information editor locked.";
+    }
+
+    private async Task LoadAssistantKnowledgeAsync()
+    {
+        try
+        {
+            knowledgeEntries = await AssistantKnowledgeService.GetEntriesAsync();
+        }
+        catch (Exception)
+        {
+            knowledgeMessage = "Could not load AI information from the database. Please refresh the staff desk and try again.";
+        }
+    }
+
+    private static string FormatManilaTime(DateTime utcTime) =>
+        new DateTimeOffset(DateTime.SpecifyKind(utcTime, DateTimeKind.Utc))
+            .ToOffset(TimeSpan.FromHours(8))
+            .ToString("MMM d, yyyy h:mm tt", CultureInfo.InvariantCulture);
+
+    private void EditAssistantKnowledge(AssistantKnowledgeEntry entry)
+    {
+        editingKnowledgeId = entry.Id;
+        knowledgeQuestion = entry.Question;
+        knowledgeAnswer = entry.Answer;
+        knowledgeMessage = "";
+    }
+
+    private void CancelKnowledgeEdit()
+    {
+        editingKnowledgeId = null;
+        knowledgeQuestion = "";
+        knowledgeAnswer = "";
+        knowledgeMessage = "";
+    }
+
+    private async Task SaveAssistantKnowledgeAsync()
+    {
+        if (!knowledgeAccessGranted) return;
+        isKnowledgeSaving = true;
+        knowledgeMessage = "";
+        try
+        {
+            await AssistantKnowledgeService.SaveEntryAsync(editingKnowledgeId, knowledgeQuestion, knowledgeAnswer);
+            CancelKnowledgeEdit();
+            await LoadAssistantKnowledgeAsync();
+            if (string.IsNullOrWhiteSpace(knowledgeMessage))
+                knowledgeMessage = "AI information saved. The assistant will use it for new questions.";
+        }
+        catch (ArgumentException exception)
+        {
+            knowledgeMessage = exception.Message;
+        }
+        catch (InvalidOperationException exception)
+        {
+            knowledgeMessage = exception.Message;
+        }
+        catch (Exception)
+        {
+            knowledgeMessage = "Could not save AI information. Please try again.";
+        }
+        finally
+        {
+            isKnowledgeSaving = false;
+        }
+    }
+
+    private void RequestKnowledgeDelete(int id) => deletingKnowledgeId = id;
+    private void CancelKnowledgeDelete() => deletingKnowledgeId = null;
+
+    private async Task DeleteAssistantKnowledgeAsync(int id)
+    {
+        if (!knowledgeAccessGranted) return;
+        try
+        {
+            var deleted = await AssistantKnowledgeService.DeleteEntryAsync(id);
+            deletingKnowledgeId = null;
+            await LoadAssistantKnowledgeAsync();
+            knowledgeMessage = deleted ? "AI information deleted. New guest questions will no longer use it." : "That AI information entry could not be found.";
+        }
+        catch (Exception)
+        {
+            knowledgeMessage = "Could not delete AI information. Please try again.";
+        }
     }
     private async Task ToggleArchivedReservations()
     {

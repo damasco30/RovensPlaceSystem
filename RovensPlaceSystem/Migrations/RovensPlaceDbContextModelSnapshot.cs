@@ -205,6 +205,32 @@ namespace RovensPlaceSystem.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.AssistantKnowledgeEntry", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Answer")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Question")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UpdatedAtUtc");
+
+                    b.ToTable("AssistantKnowledgeEntries", (string)null);
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.PriceRule", b =>
                 {
                     b.Property<int>("Id")

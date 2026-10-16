@@ -10,6 +10,7 @@ public class RovensPlaceDbContext(DbContextOptions<RovensPlaceDbContext> options
     public DbSet<PriceRule> PriceRules => Set<PriceRule>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ResortClosure> ResortClosures => Set<ResortClosure>();
+    public DbSet<AssistantKnowledgeEntry> AssistantKnowledgeEntries => Set<AssistantKnowledgeEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -81,6 +82,14 @@ public class RovensPlaceDbContext(DbContextOptions<RovensPlaceDbContext> options
             entity.ToTable("ResortClosures");
             entity.Property(x => x.PublicNotice).HasMaxLength(500).IsRequired();
             entity.HasIndex(x => new { x.StartDate, x.EndDate });
+        });
+
+        modelBuilder.Entity<AssistantKnowledgeEntry>(entity =>
+        {
+            entity.ToTable("AssistantKnowledgeEntries");
+            entity.Property(x => x.Question).HasMaxLength(250).IsRequired();
+            entity.Property(x => x.Answer).HasMaxLength(2000).IsRequired();
+            entity.HasIndex(x => x.UpdatedAtUtc);
         });
     }
 }

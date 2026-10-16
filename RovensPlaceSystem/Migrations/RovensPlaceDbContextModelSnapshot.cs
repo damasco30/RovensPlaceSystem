@@ -229,6 +229,29 @@ namespace RovensPlaceSystem.Migrations
                     b.HasIndex("UpdatedAtUtc");
 
                     b.ToTable("AssistantKnowledgeEntries", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = -10,
+                            Answer = "The official Province of Pangasinan lists Cabongaoan White Sand Beach, Pao Beach, Paratek Beach, Rolling Hills, and Sangbay Falls among Burgos' natural attractions. These are sightseeing suggestions, not resort recommendations. Please ask resort staff to confirm current access, directions, fees, and conditions before visiting.",
+                            Question = "What local sightseeing spots can I visit in Burgos, Pangasinan?",
+                            UpdatedAtUtc = new DateTime(2026, 10, 17, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = -11,
+                            Answer = "Cabongaoan Beach in Burgos is known for a natural coastal rock pool popularly called the Death Pool, sometimes called the Depth Pool. Waves and tides can make the area dangerous, so do not assume it is safe for swimming. Ask local staff about current conditions and follow posted warnings.",
+                            Question = "What is the Death Pool at Cabongaoan Beach?",
+                            UpdatedAtUtc = new DateTime(2026, 10, 17, 0, 0, 0, 0, DateTimeKind.Utc)
+                        },
+                        new
+                        {
+                            Id = -12,
+                            Answer = "There are nearby local sari-sari stores where guests can buy snacks and basic everyday items. Please ask resort staff for the nearest store and what is available today. We do not have confirmed information about whether the resort prepares meals, so please check with staff before relying on the resort for food.",
+                            Question = "Where can I buy food, snacks, or basic amenities near the resort?",
+                            UpdatedAtUtc = new DateTime(2026, 10, 17, 0, 0, 0, 0, DateTimeKind.Utc)
+                        });
                 });
 
             modelBuilder.Entity("RovensPlaceSystem.Models.PriceRule", b =>

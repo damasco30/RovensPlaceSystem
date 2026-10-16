@@ -97,7 +97,11 @@ public sealed class GuestInquiryService
             generationConfig = new
             {
                 temperature = 0.2,
-                maxOutputTokens = 220
+                maxOutputTokens = 512,
+                thinkingConfig = new
+                {
+                    thinkingLevel = "low"
+                }
             }
         });
 

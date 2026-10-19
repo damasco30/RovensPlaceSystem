@@ -12,7 +12,7 @@
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
-<header class="site-header">
+<header id="site-top" class="site-header">
     <a class="brand" href="/" @onclick="GoHome" @onclick:preventDefault="true">
         <span class="brand-mark">R</span>
         <span><strong>ROVEN'S PLACE</strong><small>RESORT · PANGASINAN</small></span>
@@ -286,15 +286,15 @@
 <footer class="site-footer">
     <div class="footer-main">
         <section class="footer-brand">
-            <a class="footer-name" href="/" @onclick="GoHome" @onclick:preventDefault="true">Roven's Place</a>
+            <a class="footer-name" href="#site-top" @onclick="GoHome">Roven's Place</a>
             <p>Resort reservations and guest information for Roven's Place in Pangasinan.</p>
             <p class="footer-note">Reservation requests are reviewed by resort staff and are not confirmed until approved.</p>
         </section>
         <nav class="footer-column" aria-label="Explore">
             <h2>EXPLORE</h2>
-            <button @onclick="GoHome">Home</button>
-            <button @onclick="GoResort">Resort information</button>
-            <button @onclick="GoAvailability">Reservation request</button>
+            <a href="#site-top" @onclick="GoHome">Home</a>
+            <a href="#site-top" @onclick="GoResort">Resort information</a>
+            <a href="#site-top" @onclick="GoAvailability">Reservation request</a>
         </nav>
         <section class="footer-column">
             <h2>GUEST HELP</h2>
@@ -304,8 +304,8 @@
         </section>
         <section class="footer-column">
             <h2>VISIT</h2>
-            <p>Cabongaoan, Burgos, Pangasinan</p>
-            <button @onclick="GoResort">Contact and resort details</button>
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Roven%27s+Place+Cabongaoan+Burgos+Pangasinan" target="_blank" rel="noopener noreferrer">Cabongaoan, Burgos, Pangasinan · Map</a>
+            <a href="#site-top" @onclick="GoResort">Contact and resort details</a>
         </section>
     </div>
     <div class="footer-bottom">

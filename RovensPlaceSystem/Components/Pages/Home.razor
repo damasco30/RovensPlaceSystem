@@ -283,7 +283,36 @@
     }
 </main>
 
-<footer class="site-footer"><span>Roven's Place · Capstone prototype</span><span>Demo only · no real reservations are sent</span></footer>
+<footer class="site-footer">
+    <div class="footer-main">
+        <section class="footer-brand">
+            <a class="footer-name" href="/" @onclick="GoHome" @onclick:preventDefault="true">Roven's Place</a>
+            <p>Resort reservations and guest information for Roven's Place in Pangasinan.</p>
+            <p class="footer-note">Reservation requests are reviewed by resort staff and are not confirmed until approved.</p>
+        </section>
+        <nav class="footer-column" aria-label="Explore">
+            <h2>EXPLORE</h2>
+            <button @onclick="GoHome">Home</button>
+            <button @onclick="GoResort">Resort information</button>
+            <button @onclick="GoAvailability">Reservation request</button>
+        </nav>
+        <section class="footer-column">
+            <h2>GUEST HELP</h2>
+            <a href="tel:09279957606">0927 995 7606</a>
+            <a href="tel:09061078860">0906 107 8860</a>
+            <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Facebook page</a>
+        </section>
+        <section class="footer-column">
+            <h2>VISIT</h2>
+            <p>Cabongaoan, Burgos, Pangasinan</p>
+            <button @onclick="GoResort">Contact and resort details</button>
+        </section>
+    </div>
+    <div class="footer-bottom">
+        <span>© @DateTime.Now.Year Roven's Place · Capstone prototype</span>
+        <span>AI questions are sent to Google Gemini. Please do not enter personal or booking details.</span>
+    </div>
+</footer>
 
 <button class="assistant-button" @onclick="ToggleAssistant">@(showAssistant ? "Close guest help" : "Guest help")</button>
 @if (showAssistant)

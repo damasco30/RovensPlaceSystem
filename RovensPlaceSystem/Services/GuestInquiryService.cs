@@ -15,7 +15,11 @@ public sealed class GuestInquiryService
         "ano", "anong", "saan", "nasaan", "paano", "magkano", "kailan", "bakit",
         "po", "opo", "ba", "pwede", "puwede", "ngayon", "dito", "doon", "dyan", "diyan",
         "wala", "meron", "mayroon", "naman", "kayo", "kami", "natin", "namin", "ako",
-        "gusto", "dapat", "salamat", "kasi", "niyo", "iyo", "ko", "mo", "ang", "ng", "sa", "mga"
+        "gusto", "dapat", "salamat", "kasi", "niyo", "iyo", "mga"
+    };
+    private static readonly HashSet<string> AmbiguousTagalogMarkers = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "ko", "mo", "ang", "ng", "sa"
     };
     private readonly HttpClient _httpClient;
     private readonly IConfiguration _configuration;
@@ -37,6 +41,9 @@ public sealed class GuestInquiryService
     public async Task<string> AskAsync(string question, CancellationToken cancellationToken = default)
     {
         var isTagalog = IsLikelyTagalog(question);
+        var responseLanguage = isTagalog
+            ? "Filipino/Tagalog; mirror any English words naturally if the guest is code-switching"
+            : "English";
         if (IsSimpleTimeQuestion(question))
         {
             var timeInPangasinan = DateTimeOffset.UtcNow
@@ -75,7 +82,7 @@ public sealed class GuestInquiryService
         var currentManilaTime = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(8));
         var systemInstructionText =
             "You are the guest information assistant for Roven's Place Resort in Pangasinan. " +
-            "Reply in the same language as the guest's latest message. If they write in Filipino/Tagalog, answer naturally in Filipino/Tagalog; if they use Taglish, answer in friendly Taglish. Do not default to English or mention translation. Preserve resort names, directions, and prices accurately. " +
+            $"Required response language for this message: {responseLanguage}. This is a strict rule. If the guest writes in English, reply entirely in English. If the guest writes in Filipino/Tagalog, reply in Filipino/Tagalog and mirror any English they mix in as natural Taglish. Never switch to Tagalog for an English question just because the resort information contains Filipino/Tagalog guidance. Preserve resort names, directions, and prices accurately. " +
             "Your scope is the resort, its reservations and facilities, and sightseeing in Cabongaoan and the wider Burgos area. Guests do not need to mention the resort name for a local-area question to be in scope. " +
             "Answer briefly and warmly. Politely decline unrelated topics and complicated general questions, and invite the guest to ask about the resort or nearby area instead. " +
             "You may answer simple everyday questions such as today's date or current time; for current date and time, use the live Manila date and time provided below. " +
@@ -191,10 +198,15 @@ public sealed class GuestInquiryService
     private static string Localized(string question, string english, string tagalog) =>
         IsLikelyTagalog(question) ? tagalog : english;
 
-    private static bool IsLikelyTagalog(string question) =>
-        Regex.Matches(question, @"[\p{L}]+")
+    private static bool IsLikelyTagalog(string question)
+    {
+        var words = Regex.Matches(question, @"[\p{L}]+")
             .Select(match => match.Value)
-            .Any(TagalogMarkers.Contains);
+            .ToArray();
+
+        return words.Any(TagalogMarkers.Contains) ||
+            words.Count(AmbiguousTagalogMarkers.Contains) >= 2;
+    }
 
     private static bool IsSimpleTimeQuestion(string question)
     {

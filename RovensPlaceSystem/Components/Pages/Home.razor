@@ -234,6 +234,7 @@
                     <p class="@(accountMessageIsError ? "error" : "notice")" role="status">@accountMessage</p>
                 }
                 <h3>Registered staff accounts</h3>
+                <p class="account-removal-note">Removing an account deletes its login. If that staff member is signed in, the next desk action will require them to sign in again.</p>
                 @if (staffAccounts.Count == 0)
                 {
                     <p class="empty-message">No staff accounts have been registered yet.</p>
@@ -243,7 +244,19 @@
                     <ul class="staff-account-list">
                         @foreach (var account in staffAccounts)
                         {
-                            <li><strong>@account.Username</strong><small>Created @FormatManilaTime(account.CreatedAtUtc) Manila time</small></li>
+                            <li>
+                                <span><strong>@account.Username</strong><small>Created @FormatManilaTime(account.CreatedAtUtc) Manila time</small></span>
+                                @if (staffAccountIdToDelete == account.Id)
+                                {
+                                    <span class="account-delete-confirm">Remove this staff account?</span>
+                                    <button class="secondary-button" type="button" disabled="@isAccountSaving" @onclick="() => DeleteStaffAccountAsync(account.Id)">Confirm remove</button>
+                                    <button class="secondary-button" type="button" @onclick="CancelStaffAccountDelete">Keep</button>
+                                }
+                                else
+                                {
+                                    <button class="secondary-button" type="button" @onclick="() => RequestStaffAccountDelete(account.Id)">Remove access</button>
+                                }
+                            </li>
                         }
                     </ul>
                 }
@@ -401,6 +414,7 @@
     private bool accountMessageIsError;
     private bool isAccountSaving;
     private IReadOnlyList<(int Id, string Username, DateTime CreatedAtUtc)> staffAccounts = Array.Empty<(int, string, DateTime)>();
+    private int? staffAccountIdToDelete;
 
 
     protected override async Task OnParametersSetAsync()
@@ -483,6 +497,13 @@
 
     private async Task LoadStaffDeskAsync()
     {
+        var requiredRole = isOwner ? "Owner" : "Staff";
+        if (!await EnsureCurrentAccountAsync(requiredRole))
+        {
+            currentPage = "staff-login";
+            return;
+        }
+
         currentPage = "staff";
         staffMessage = "";
         if (isOwner)
@@ -523,7 +544,7 @@
 
     private async Task LoadStaffAccountsAsync()
     {
-        if (!isOwner) return;
+        if (!isOwner || !await EnsureCurrentAccountAsync("Owner")) return;
         try
         {
             staffAccounts = await AccountService.GetStaffAccountsAsync();
@@ -537,7 +558,7 @@
 
     private async Task UpdateOwnerCredentialsAsync()
     {
-        if (!isOwner || isAccountSaving) return;
+        if (!isOwner || isAccountSaving || !await EnsureCurrentAccountAsync("Owner")) return;
         isAccountSaving = true;
         accountMessage = "";
         try
@@ -566,7 +587,7 @@
 
     private async Task CreateStaffAccountAsync()
     {
-        if (!isOwner || isAccountSaving) return;
+        if (!isOwner || isAccountSaving || !await EnsureCurrentAccountAsync("Owner")) return;
         isAccountSaving = true;
         accountMessage = "";
         accountMessageIsError = false;
@@ -593,9 +614,55 @@
         }
     }
 
+    private void RequestStaffAccountDelete(int id)
+    {
+        if (isOwner) staffAccountIdToDelete = id;
+    }
+
+    private void CancelStaffAccountDelete() => staffAccountIdToDelete = null;
+
+    private async Task DeleteStaffAccountAsync(int id)
+    {
+        if (!isOwner || isAccountSaving || !await EnsureCurrentAccountAsync("Owner")) return;
+        isAccountSaving = true;
+        accountMessage = "";
+        try
+        {
+            var result = await AccountService.DeleteStaffAccountAsync(id);
+            accountMessage = result.Message;
+            accountMessageIsError = !result.Success;
+            staffAccountIdToDelete = null;
+            if (result.Success)
+                await LoadStaffAccountsAsync();
+        }
+        catch
+        {
+            accountMessage = "Could not remove that staff account. Please try again.";
+            accountMessageIsError = true;
+        }
+        finally
+        {
+            isAccountSaving = false;
+        }
+    }
+
+    private async Task<bool> EnsureCurrentAccountAsync(string requiredRole)
+    {
+        var idValue = currentUser.FindFirstValue("AccountId");
+        if (!int.TryParse(idValue, out var accountId) ||
+            !currentUser.IsInRole(requiredRole) ||
+            !await AccountService.IsActiveAccountAsync(accountId, requiredRole))
+        {
+            Navigation.NavigateTo("/auth/logout", forceLoad: true);
+            return false;
+        }
+
+        return true;
+    }
+
     private async Task LoadAssistantKnowledgeAsync()
     {
-        if (!isOwner) return;
+        if (!isOwner || !await EnsureCurrentAccountAsync("Owner")) return;
         try
         {
             knowledgeEntries = await AssistantKnowledgeService.GetEntriesAsync();
@@ -631,7 +698,7 @@
 
     private async Task SaveAssistantKnowledgeAsync()
     {
-        if (!isOwner) return;
+        if (!isOwner || !await EnsureCurrentAccountAsync("Owner")) return;
         isKnowledgeSaving = true;
         knowledgeMessage = "";
         try
@@ -671,7 +738,7 @@
 
     private async Task DeleteAssistantKnowledgeAsync(int id)
     {
-        if (!isOwner) return;
+        if (!isOwner || !await EnsureCurrentAccountAsync("Owner")) return;
         try
         {
             var deleted = await AssistantKnowledgeService.DeleteEntryAsync(id);
@@ -778,7 +845,7 @@
     private void CancelReservation() { showReservationForm = false; formMessage = ""; }
     private async Task ChangeStatus(Reservation reservation, ChangeEventArgs args)
     {
-        if (!isStaffUser) { GoStaffLogin(); return; }
+        if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
         var newStatus = args.Value?.ToString() ?? "Pending";
         if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled"))
         {
@@ -813,7 +880,7 @@
 
     private async Task ArchiveReservation(Reservation reservation)
     {
-        if (!isStaffUser) { GoStaffLogin(); return; }
+        if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
         var archive = !showArchivedReservations;
         var saved = await ReservationService.SetReservationArchivedAsync(reservation.Id, archive);
 
@@ -838,7 +905,7 @@
 
     private async Task DeleteReservation(Reservation reservation)
     {
-        if (!isOwner) return;
+        if (!isOwner || !await EnsureCurrentAccountAsync("Owner")) return;
         var deleted = await ReservationService.DeleteReservationAsync(reservation.Id);
 
         if (!deleted)

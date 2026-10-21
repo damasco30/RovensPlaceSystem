@@ -218,7 +218,9 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .account-settings-grid small { color: #68756e; }
 .staff-account-list { display: grid; gap: 8px; max-width: 720px; padding: 0; list-style: none; }
 .staff-account-list li { display: flex; justify-content: space-between; gap: 16px; padding: 12px 14px; border: 1px solid #e7e3d9; background: white; }
+.staff-account-list li > span:first-child { display: grid; gap: 4px; }
 .staff-account-list small { color: #68756e; }
+.account-removal-note, .account-delete-confirm { color: #68756e; font-size: 13px; }
 .error { padding: 12px 14px; border: 1px solid #d7a6a0; background: #fff4f2; color: #8c3027; }
 .ai-knowledge-section > p { max-width: 760px; color: #68756e; }
 .ai-knowledge-section .section-title { margin-bottom: 12px; }

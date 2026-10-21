@@ -109,6 +109,23 @@ public sealed class AccountService(
             .Select(account => new ValueTuple<int, string, DateTime>(account.Id, account.Username, account.CreatedAtUtc))
             .ToListAsync(cancellationToken);
 
+    public async Task<bool> IsActiveAccountAsync(int accountId, string requiredRole, CancellationToken cancellationToken = default) =>
+        await database.ResortAccounts.AsNoTracking().AnyAsync(
+            account => account.Id == accountId && account.Role == requiredRole && account.IsActive,
+            cancellationToken);
+
+    public async Task<(bool Success, string Message)> DeleteStaffAccountAsync(int accountId, CancellationToken cancellationToken = default)
+    {
+        var staff = await database.ResortAccounts.SingleOrDefaultAsync(
+            account => account.Id == accountId && account.Role == "Staff", cancellationToken);
+        if (staff is null)
+            return (false, "That staff account could not be found.");
+
+        database.ResortAccounts.Remove(staff);
+        await database.SaveChangesAsync(cancellationToken);
+        return (true, $"Staff account '{staff.Username}' was deleted and can no longer sign in.");
+    }
+
     private static string Normalize(string username) => username.Trim().ToUpperInvariant();
     private static bool IsValidUsername(string username) => username.Length is >= 3 and <= 100;
 }

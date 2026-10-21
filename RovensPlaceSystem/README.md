@@ -32,6 +32,12 @@ dotnet ef database update
 
 The database file is excluded from Git. Each computer or deployment creates its own database when the migrations are applied. Do not use the current Render SQLite database as the permanent store for real reservations.
 
+## Neon PostgreSQL for Render
+
+The app supports Neon PostgreSQL for deployment while continuing to use SQLite for local development. Set the Neon pooled connection URI as the Render environment variable `DATABASE_URL`; keep it private and never commit it. When `DATABASE_URL` is present, the app uses the PostgreSQL EF provider and applies the provider-specific migrations in `Migrations/Postgres/`. Without it, the app keeps using the local SQLite connection and migrations.
+
+The first Neon database startup creates the schema, catalog/AI sample rows, and the initial `admin` / `12345` owner account. Existing SQLite or Render reservation/account records are not copied automatically; export/import those separately if they need to be retained. Neon connection details should use the Singapore project and pooled endpoint for this Render-hosted app.
+
 ## AI guest inquiry setup
 
 The guest assistant uses Google's Gemini API and follows the resort-topic rules in `Services/GuestInquiryService.cs`. Current staff-approved question-and-answer details are stored in the SQLite `AssistantKnowledgeEntries` table and included with each new inquiry. Staff can add, edit, and delete those details from the **AI information** section of the staff desk; changes apply to the next guest question without a code edit. The API key must stay private and must not be committed to Git.

@@ -12,8 +12,20 @@ using RovensPlaceSystem.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var databaseConnection = builder.Configuration.GetConnectionString("DefaultConnection");
-builder.Services.AddDbContext<RovensPlaceDbContext>(options => options.UseSqlite(databaseConnection));
+var postgresUrl = builder.Configuration["DATABASE_URL"];
+var usesPostgres = !string.IsNullOrWhiteSpace(postgresUrl);
+var databaseConnection = usesPostgres
+    ? PostgresConnectionString.Normalize(postgresUrl!)
+    : builder.Configuration.GetConnectionString("DefaultConnection");
+builder.Services.AddDbContext<RovensPlaceDbContext>(options =>
+{
+    if (usesPostgres)
+        options.UseNpgsql(databaseConnection);
+    else
+        options.UseSqlite(databaseConnection);
+});
+if (usesPostgres)
+    builder.Services.AddDbContext<RovensPlacePostgresMigrationsDbContext>(options => options.UseNpgsql(databaseConnection));
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<AssistantKnowledgeService>();
 builder.Services.AddScoped<AccountService>();
@@ -64,8 +76,16 @@ var app = builder.Build();
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    var database = scope.ServiceProvider.GetRequiredService<RovensPlaceDbContext>();
-    await database.Database.MigrateAsync();
+    if (usesPostgres)
+    {
+        var postgresDatabase = scope.ServiceProvider.GetRequiredService<RovensPlacePostgresMigrationsDbContext>();
+        await postgresDatabase.Database.MigrateAsync();
+    }
+    else
+    {
+        var database = scope.ServiceProvider.GetRequiredService<RovensPlaceDbContext>();
+        await database.Database.MigrateAsync();
+    }
     await scope.ServiceProvider.GetRequiredService<AccountService>().EnsureInitialOwnerAsync();
 }
 

@@ -3,8 +3,12 @@ using RovensPlaceSystem.Models;
 
 namespace RovensPlaceSystem.Data;
 
-public class RovensPlaceDbContext(DbContextOptions<RovensPlaceDbContext> options) : DbContext(options)
+public class RovensPlaceDbContext : DbContext
 {
+    public RovensPlaceDbContext(DbContextOptions<RovensPlaceDbContext> options) : base(options) { }
+
+    protected RovensPlaceDbContext(DbContextOptions options) : base(options) { }
+
     public DbSet<AccommodationType> AccommodationTypes => Set<AccommodationType>();
     public DbSet<AccommodationUnit> AccommodationUnits => Set<AccommodationUnit>();
     public DbSet<PriceRule> PriceRules => Set<PriceRule>();
@@ -128,3 +132,6 @@ public class RovensPlaceDbContext(DbContextOptions<RovensPlaceDbContext> options
         });
     }
 }
+
+public sealed class RovensPlacePostgresMigrationsDbContext(DbContextOptions<RovensPlacePostgresMigrationsDbContext> options)
+    : RovensPlaceDbContext(options);

@@ -2,6 +2,13 @@ using RovensPlaceSystem.Components;
 using RovensPlaceSystem.Data;
 using Microsoft.EntityFrameworkCore;
 using RovensPlaceSystem.Services;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Identity;
+using System.Security.Claims;
+using System.Text.Encodings.Web;
+using RovensPlaceSystem.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -9,6 +16,41 @@ var databaseConnection = builder.Configuration.GetConnectionString("DefaultConne
 builder.Services.AddDbContext<RovensPlaceDbContext>(options => options.UseSqlite(databaseConnection));
 builder.Services.AddScoped<ReservationService>();
 builder.Services.AddScoped<AssistantKnowledgeService>();
+builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<IPasswordHasher<ResortAccount>, PasswordHasher<ResortAccount>>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.Cookie.Name = "RovensPlace.Auth";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var idValue = context.Principal?.FindFirstValue("AccountId");
+            var stamp = context.Principal?.FindFirstValue("SecurityStamp");
+            if (!int.TryParse(idValue, out var accountId) || string.IsNullOrWhiteSpace(stamp))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+
+            var database = context.HttpContext.RequestServices.GetRequiredService<RovensPlaceDbContext>();
+            var account = await database.ResortAccounts.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == accountId && item.IsActive);
+            if (account is null || !string.Equals(account.SecurityStamp, stamp, StringComparison.Ordinal))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
+    });
+builder.Services.AddAuthorization();
+builder.Services.AddAntiforgery();
+builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpClient<GuestInquiryService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(60);
@@ -24,6 +66,7 @@ await using (var scope = app.Services.CreateAsyncScope())
 {
     var database = scope.ServiceProvider.GetRequiredService<RovensPlaceDbContext>();
     await database.Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<AccountService>().EnsureInitialOwnerAsync();
 }
 
 // Configure the HTTP request pipeline.
@@ -33,10 +76,76 @@ if (!app.Environment.IsDevelopment())
     // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
     app.UseHsts();
 }
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
+
+app.MapGet("/auth/login", (HttpContext context, IAntiforgery antiforgery) =>
+{
+    var tokens = antiforgery.GetAndStoreTokens(context);
+    var requestToken = HtmlEncoder.Default.Encode(tokens.RequestToken ?? "");
+    var hasError = context.Request.Query.ContainsKey("error");
+    var errorMessage = hasError ? "The sign-in details were not recognized." : "";
+    var errorMarkup = hasError ? $"<p class=\"error\" role=\"alert\">{HtmlEncoder.Default.Encode(errorMessage)}</p>" : "";
+    var updatedMarkup = context.Request.Query.ContainsKey("updated")
+        ? "<p class=\"notice\" role=\"status\">Admin login updated. Sign in with the new credentials.</p>"
+        : "";
+    var html = $"""
+        <!doctype html>
+        <html lang="en">
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Staff sign-in · Roven's Place</title><link rel="stylesheet" href="/app.css"></head>
+        <body><main class="auth-page"><a class="auth-home" href="/">← Return to Roven's Place</a><section class="form-card login-card"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Sign in</h1><p>Staff accounts are created by the owner/admin.</p>{updatedMarkup}{errorMarkup}<form method="post" action="/auth/login"><input type="hidden" name="__RequestVerificationToken" value="{requestToken}"><label>Username<input name="username" autocomplete="username" required maxlength="100"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><button class="primary-button" type="submit">Sign in</button></form></section></main></body>
+        </html>
+        """;
+    return Results.Content(html, "text/html; charset=utf-8");
+});
+
+app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery, AccountService accountService) =>
+{
+    try
+    {
+        await antiforgery.ValidateRequestAsync(context);
+    }
+    catch (AntiforgeryValidationException)
+    {
+        return Results.BadRequest("The sign-in page expired. Reload it and try again.");
+    }
+
+    var form = await context.Request.ReadFormAsync();
+    var username = form["username"].ToString().Trim();
+    var password = form["password"].ToString();
+    if (username.Length > 100 || password.Length > 200)
+        return Results.Redirect("/auth/login?error=1");
+    var account = await accountService.AuthenticateAsync(username, password);
+    if (account is null)
+        return Results.Redirect("/auth/login?error=1");
+
+    var claims = new[]
+    {
+        new Claim(ClaimTypes.NameIdentifier, account.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        new Claim(ClaimTypes.Name, account.Username),
+        new Claim(ClaimTypes.Role, account.Role),
+        new Claim("AccountId", account.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+        new Claim("SecurityStamp", account.SecurityStamp)
+    };
+    var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
+    await context.SignInAsync(
+        CookieAuthenticationDefaults.AuthenticationScheme,
+        new ClaimsPrincipal(identity),
+        new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
+    return Results.Redirect("/?staff=1");
+});
+
+app.MapGet("/auth/logout", async (HttpContext context) =>
+{
+    await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+    return context.Request.Query.ContainsKey("updated")
+        ? Results.Redirect("/auth/login?updated=1")
+        : Results.Redirect("/");
+});
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

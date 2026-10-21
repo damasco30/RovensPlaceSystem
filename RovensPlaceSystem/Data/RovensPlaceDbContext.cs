@@ -11,9 +11,22 @@ public class RovensPlaceDbContext(DbContextOptions<RovensPlaceDbContext> options
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ResortClosure> ResortClosures => Set<ResortClosure>();
     public DbSet<AssistantKnowledgeEntry> AssistantKnowledgeEntries => Set<AssistantKnowledgeEntry>();
+    public DbSet<ResortAccount> ResortAccounts => Set<ResortAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<ResortAccount>(entity =>
+        {
+            entity.ToTable("ResortAccounts");
+            entity.Property(x => x.Username).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.NormalizedUsername).HasMaxLength(100).IsRequired();
+            entity.Property(x => x.Role).HasMaxLength(20).IsRequired();
+            entity.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
+            entity.Property(x => x.SecurityStamp).HasMaxLength(64).IsRequired();
+            entity.HasIndex(x => x.NormalizedUsername).IsUnique();
+            entity.HasIndex(x => x.Role);
+        });
+
         modelBuilder.Entity<AccommodationType>(entity =>
         {
             entity.ToTable("AccommodationTypes");

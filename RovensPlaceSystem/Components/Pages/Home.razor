@@ -1,14 +1,16 @@
 @page "/"
 @rendermode InteractiveServer
+@using System.Security.Claims
+@using Microsoft.AspNetCore.Components.Authorization
 @using System.Globalization
-@using System.Security.Cryptography
-@using System.Text
 @using RovensPlaceSystem.Models
 @using RovensPlaceSystem.Services
-@inject IConfiguration Configuration
+@inject AuthenticationStateProvider AuthenticationStateProvider
+@inject NavigationManager Navigation
 @inject ReservationService ReservationService
 @inject GuestInquiryService GuestInquiryService
 @inject AssistantKnowledgeService AssistantKnowledgeService
+@inject AccountService AccountService
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
@@ -21,7 +23,15 @@
         <button class="@(currentPage == "home" ? "selected" : "")" @onclick="GoHome">Home</button>
         <button class="@(currentPage == "availability" ? "selected" : "")" @onclick="GoAvailability">Reservations</button>
         <button class="@(currentPage == "resort" ? "selected" : "")" @onclick="GoResort">Resort information</button>
-        <button class="@(currentPage == "staff-login" || currentPage == "staff" ? "selected" : "")" @onclick="GoStaffLogin">Staff login</button>
+        @if (isStaffUser)
+        {
+            <button class="@(currentPage == "staff" ? "selected" : "")" @onclick="GoStaff">@(isOwner ? "Owner desk" : "Staff desk")</button>
+            <a class="nav-signout" href="/auth/logout">Sign out</a>
+        }
+        else
+        {
+            <button class="@(currentPage == "staff-login" ? "selected" : "")" @onclick="GoStaffLogin">Staff login</button>
+        }
     </nav>
 </header>
 
@@ -98,7 +108,7 @@
             {
                 <section class="form-card">
                     <h2>Reservation request</h2>
-                    <p>Use sample details only. This request stays in this app session and is not sent to the resort. No payment is collected in this system; contact the resort directly about payment.</p>
+                    <p>Use sample details for this prototype. Your request is saved for staff review and is not confirmed until approved. No payment is collected here.</p>
                     <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                         <label>Full name<input @bind="guestName" required maxlength="80" /></label>
                         <label>Phone or Messenger<input @bind="guestContact" required maxlength="80" /></label>
@@ -152,20 +162,15 @@
     }
     else if (currentPage == "staff-login")
     {
-        <section class="page-heading"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Staff sign-in</h1><p>This screen is a prototype. Account verification is not connected yet.</p></section>
+        <section class="page-heading"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Staff sign-in</h1><p>Sign in with the account provided by the owner to open the reservation desk.</p></section>
         <section class="form-card login-card">
-            <form @onsubmit="ShowLoginNotice" @onsubmit:preventDefault="true">
-                <label>Username<input @bind="staffUsername" autocomplete="username" required /></label>
-                <label>Password<input @bind="staffPassword" type="password" autocomplete="current-password" required /></label>
-                @if (!string.IsNullOrWhiteSpace(loginMessage)){<p class="notice">@loginMessage</p>}
-                <button class="primary-button" type="submit">Sign in</button>
-            </form>
-            <div class="demo-access"><p><strong>For the prototype walkthrough</strong></p><p>The demo desk is not protected and uses only sample data from this app session.</p><button class="secondary-button" @onclick="GoStaff">Open staff reservation desk</button></div>
+            <p>Owner/admin accounts can manage AI information and all reservation records. Staff accounts can review and update reservation requests.</p>
+            <button class="primary-button" @onclick="GoStaffLogin">Continue to secure sign-in</button>
         </section>
     }
     else if (currentPage == "staff")
     {
-        <section class="page-heading"><p class="eyebrow">STAFF DEMO · SAMPLE DATA</p><h1>Reservation desk</h1><p>Review demo requests and change their status. This page is not protected by a real login.</p></section>
+        <section class="page-heading"><p class="eyebrow">@(isOwner ? "OWNER / ADMIN" : "AUTHORIZED STAFF")</p><h1>Reservation desk</h1><p>Review guest requests and update their status. Reservation requests are not confirmed until staff approves them.</p></section>
         <section class="content-section narrow-section">
             <button class="secondary-button" @onclick="ToggleArchivedReservations">@(showArchivedReservations ? "Show active requests" : "Show archived requests")</button>
             <div class="desk-summary"><span>Pending: <strong>@reservations.Count(r => r.Status == "Pending")</strong></span><span>Approved: <strong>@reservations.Count(r => r.Status == "Approved")</strong></span></div>
@@ -186,13 +191,13 @@
                             <td><select value="@reservation.Status" @onchange="e => ChangeStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option></select></td>
                             <td>
                                 <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">@(showArchivedReservations ? "Restore" : "Archive")</button>
-                                @if (reservationIdToDelete == reservation.Id)
+                                @if (isOwner && reservationIdToDelete == reservation.Id)
                                 {
                                     <p>Delete permanently?</p>
                                     <button class="secondary-button" @onclick="() => DeleteReservation(reservation)">Confirm delete</button>
                                     <button class="secondary-button" @onclick="CancelDelete">Keep</button>
                                 }
-                                else
+                                else if (isOwner)
                                 {
                                     <button class="secondary-button" @onclick="() => RequestDelete(reservation)">Delete</button>
                                 }
@@ -203,27 +208,51 @@
             }
             @if (!string.IsNullOrWhiteSpace(staffMessage)){<p class="notice">@staffMessage</p>}
 
+            @if (isOwner)
+            {
+            <section class="ai-knowledge-section account-settings-section">
+                <div class="section-title"><div><p class="eyebrow">OWNER / ADMIN SETTINGS</p><h2>Account settings</h2></div></div>
+                <p>Update the admin sign-in or create individual staff accounts. Staff accounts can review reservations but cannot manage accounts or AI information.</p>
+                <div class="account-settings-grid">
+                    <form class="knowledge-form" @onsubmit="UpdateOwnerCredentialsAsync" @onsubmit:preventDefault="true">
+                        <h3>Change admin sign-in</h3>
+                        <label>Current password<input @bind="currentOwnerPassword" type="password" autocomplete="current-password" required maxlength="200" /></label>
+                        <label>New username<input @bind="newOwnerUsername" autocomplete="username" required minlength="3" maxlength="100" /></label>
+                        <label>New password<input @bind="newOwnerPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
+                        <button class="primary-button" type="submit" disabled="@isAccountSaving">Save admin login</button>
+                    </form>
+                    <form class="knowledge-form" @onsubmit="CreateStaffAccountAsync" @onsubmit:preventDefault="true">
+                        <h3>Register a staff account</h3>
+                        <label>Staff username<input @bind="newStaffUsername" autocomplete="off" required minlength="3" maxlength="100" /></label>
+                        <label>Temporary password<input @bind="newStaffPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
+                        <small>Give the staff member their login privately. They should use a unique password.</small>
+                        <button class="primary-button" type="submit" disabled="@isAccountSaving">Create staff account</button>
+                    </form>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(accountMessage))
+                {
+                    <p class="@(accountMessageIsError ? "error" : "notice")" role="status">@accountMessage</p>
+                }
+                <h3>Registered staff accounts</h3>
+                @if (staffAccounts.Count == 0)
+                {
+                    <p class="empty-message">No staff accounts have been registered yet.</p>
+                }
+                else
+                {
+                    <ul class="staff-account-list">
+                        @foreach (var account in staffAccounts)
+                        {
+                            <li><strong>@account.Username</strong><small>Created @FormatManilaTime(account.CreatedAtUtc) Manila time</small></li>
+                        }
+                    </ul>
+                }
+            </section>
             <section class="ai-knowledge-section">
                 <div class="section-title">
                     <div><p class="eyebrow">GUEST ASSISTANT</p><h2>AI information</h2></div>
                 </div>
                 <p>Add the current answer staff want the AI to use. Changes are saved to the database and used the next time a guest asks a question.</p>
-                @if (!KnowledgePasswordConfigured)
-                {
-                    <p class="notice">This editor is locked. The owner must add a private <code>STAFF_KNOWLEDGE_PASSWORD</code> environment variable in Render before staff can use it.</p>
-                }
-                else if (!knowledgeAccessGranted)
-                {
-                    <form class="knowledge-form knowledge-access-form" @onsubmit="UnlockKnowledgeEditorAsync" @onsubmit:preventDefault="true">
-                        <label>Staff access password
-                            <input @bind="knowledgePassword" type="password" autocomplete="current-password" required />
-                        </label>
-                        <button class="primary-button" type="submit">Open AI information editor</button>
-                    </form>
-                }
-                else
-                {
-                    <div class="button-row"><button class="secondary-button" type="button" @onclick="LockKnowledgeEditor">Lock AI information editor</button></div>
                     <form class="knowledge-form" @onsubmit="SaveAssistantKnowledgeAsync" @onsubmit:preventDefault="true">
                         <label>Question or topic
                             <input @bind="knowledgeQuestion" maxlength="250" required placeholder="Example: What is the current Single Fan Kubo rate?" />
@@ -273,12 +302,8 @@
                             }
                         </div>
                     }
-                }
-                @if (!string.IsNullOrWhiteSpace(knowledgeAccessMessage))
-                {
-                    <p class="notice" role="status">@knowledgeAccessMessage</p>
-                }
             </section>
+            }
         </section>
     }
 </main>
@@ -337,6 +362,11 @@
 
 @code {
     private string currentPage = "home";
+    [SupplyParameterFromQuery(Name = "staff")]
+    public string? StaffMode { get; set; }
+    private ClaimsPrincipal currentUser = new(new ClaimsIdentity());
+    private bool isOwner => currentUser.IsInRole("Owner");
+    private bool isStaffUser => isOwner || currentUser.IsInRole("Staff");
     private string checkInValue = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string checkOutValue = DateOnly.FromDateTime(DateTime.Today.AddDays(2)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private int guestCount = 2;
@@ -346,9 +376,6 @@
     private string guestContact = "";
     private string formMessage = "";
     private string staffMessage = "";
-    private string staffUsername = "";
-    private string staffPassword = "";
-    private string loginMessage = "";
     private bool showReservationForm;
     private bool showAssistant;
     private bool isAssistantSending;
@@ -359,14 +386,37 @@
     private string knowledgeQuestion = "";
     private string knowledgeAnswer = "";
     private string knowledgeMessage = "";
-    private string knowledgePassword = "";
-    private string knowledgeAccessMessage = "";
-    private bool knowledgeAccessGranted;
     private int? editingKnowledgeId;
     private int? deletingKnowledgeId;
     private bool isKnowledgeSaving;
+    private string currentOwnerPassword = "";
+    private string newOwnerUsername = "";
+    private string newOwnerPassword = "";
+    private string newStaffUsername = "";
+    private string newStaffPassword = "";
+    private string accountMessage = "";
+    private bool accountMessageIsError;
+    private bool isAccountSaving;
+    private IReadOnlyList<(int Id, string Username, DateTime CreatedAtUtc)> staffAccounts = Array.Empty<(int, string, DateTime)>();
 
-    private bool KnowledgePasswordConfigured => !string.IsNullOrWhiteSpace(Configuration["STAFF_KNOWLEDGE_PASSWORD"]);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
+        currentUser = authenticationState.User;
+
+        if (StaffMode == "1")
+        {
+            if (isStaffUser)
+                await LoadStaffDeskAsync();
+            else
+                currentPage = "staff-login";
+        }
+        else if (currentPage == "staff" && !isStaffUser)
+        {
+            currentPage = "staff-login";
+        }
+    }
 
     private readonly List<StayOption> stays = new()
     {
@@ -416,12 +466,28 @@
     private void GoHome() => currentPage = "home";
     private void GoAvailability() { currentPage = "availability"; formMessage = ""; }
     private void GoResort() => currentPage = "resort";
-    private void GoStaffLogin() { currentPage = "staff-login"; loginMessage = ""; }
+    private void GoStaffLogin() => Navigation.NavigateTo("/auth/login", forceLoad: true);
     private async Task GoStaff()
+    {
+        if (!isStaffUser)
+        {
+            GoStaffLogin();
+            return;
+        }
+
+        await LoadStaffDeskAsync();
+    }
+
+    private async Task LoadStaffDeskAsync()
     {
         currentPage = "staff";
         staffMessage = "";
-        knowledgeMessage = "";
+        if (isOwner)
+        {
+            knowledgeMessage = "";
+            accountMessage = "";
+            newOwnerUsername = currentUser.Identity?.Name ?? "admin";
+        }
 
         reservationIdToDelete = null;
         var savedReservations = await ReservationService.GetReservationsAsync(showArchivedReservations);
@@ -445,39 +511,88 @@
             reservation.Status
             ){ Id = reservation.Id, IsArchived = reservation.IsArchived }).ToList();
 
-        if (knowledgeAccessGranted)
-            await LoadAssistantKnowledgeAsync();
-    }
-
-    private async Task UnlockKnowledgeEditorAsync()
-    {
-        var configuredPassword = Configuration["STAFF_KNOWLEDGE_PASSWORD"];
-        if (string.IsNullOrWhiteSpace(configuredPassword))
+        if (isOwner)
         {
-            knowledgeAccessMessage = "The owner has not configured staff access yet.";
-            return;
-        }
-
-        var supplied = Encoding.UTF8.GetBytes(knowledgePassword);
-        var expected = Encoding.UTF8.GetBytes(configuredPassword);
-        knowledgePassword = "";
-        knowledgeAccessGranted = CryptographicOperations.FixedTimeEquals(supplied, expected);
-        knowledgeAccessMessage = knowledgeAccessGranted ? "" : "That password did not match. Try again.";
-        if (knowledgeAccessGranted)
             await LoadAssistantKnowledgeAsync();
+            await LoadStaffAccountsAsync();
+        }
     }
 
-    private void LockKnowledgeEditor()
+    private async Task LoadStaffAccountsAsync()
     {
-        knowledgeAccessGranted = false;
-        knowledgeEntries.Clear();
-        CancelKnowledgeEdit();
-        deletingKnowledgeId = null;
-        knowledgeAccessMessage = "AI information editor locked.";
+        if (!isOwner) return;
+        try
+        {
+            staffAccounts = await AccountService.GetStaffAccountsAsync();
+        }
+        catch
+        {
+            accountMessage = "Could not load registered staff accounts.";
+            accountMessageIsError = true;
+        }
+    }
+
+    private async Task UpdateOwnerCredentialsAsync()
+    {
+        if (!isOwner || isAccountSaving) return;
+        isAccountSaving = true;
+        accountMessage = "";
+        try
+        {
+            var result = await AccountService.UpdateOwnerCredentialsAsync(
+                currentUser.Identity?.Name ?? "", currentOwnerPassword, newOwnerUsername, newOwnerPassword);
+            accountMessage = result.Message;
+            accountMessageIsError = !result.Success;
+            if (result.Success)
+            {
+                currentOwnerPassword = "";
+                newOwnerPassword = "";
+                Navigation.NavigateTo("/auth/logout?updated=1", forceLoad: true);
+            }
+        }
+        catch
+        {
+            accountMessage = "Could not update the admin login. Please try again.";
+            accountMessageIsError = true;
+        }
+        finally
+        {
+            isAccountSaving = false;
+        }
+    }
+
+    private async Task CreateStaffAccountAsync()
+    {
+        if (!isOwner || isAccountSaving) return;
+        isAccountSaving = true;
+        accountMessage = "";
+        accountMessageIsError = false;
+        try
+        {
+            var result = await AccountService.CreateStaffAsync(newStaffUsername, newStaffPassword);
+            accountMessage = result.Message;
+            accountMessageIsError = !result.Success;
+            if (result.Success)
+            {
+                newStaffUsername = "";
+                newStaffPassword = "";
+                await LoadStaffAccountsAsync();
+            }
+        }
+        catch
+        {
+            accountMessage = "Could not create the staff account. Please try again.";
+            accountMessageIsError = true;
+        }
+        finally
+        {
+            isAccountSaving = false;
+        }
     }
 
     private async Task LoadAssistantKnowledgeAsync()
     {
+        if (!isOwner) return;
         try
         {
             knowledgeEntries = await AssistantKnowledgeService.GetEntriesAsync();
@@ -495,6 +610,7 @@
 
     private void EditAssistantKnowledge(AssistantKnowledgeEntry entry)
     {
+        if (!isOwner) return;
         editingKnowledgeId = entry.Id;
         knowledgeQuestion = entry.Question;
         knowledgeAnswer = entry.Answer;
@@ -503,6 +619,7 @@
 
     private void CancelKnowledgeEdit()
     {
+        if (!isOwner) return;
         editingKnowledgeId = null;
         knowledgeQuestion = "";
         knowledgeAnswer = "";
@@ -511,7 +628,7 @@
 
     private async Task SaveAssistantKnowledgeAsync()
     {
-        if (!knowledgeAccessGranted) return;
+        if (!isOwner) return;
         isKnowledgeSaving = true;
         knowledgeMessage = "";
         try
@@ -540,12 +657,18 @@
         }
     }
 
-    private void RequestKnowledgeDelete(int id) => deletingKnowledgeId = id;
-    private void CancelKnowledgeDelete() => deletingKnowledgeId = null;
+    private void RequestKnowledgeDelete(int id)
+    {
+        if (isOwner) deletingKnowledgeId = id;
+    }
+    private void CancelKnowledgeDelete()
+    {
+        if (isOwner) deletingKnowledgeId = null;
+    }
 
     private async Task DeleteAssistantKnowledgeAsync(int id)
     {
-        if (!knowledgeAccessGranted) return;
+        if (!isOwner) return;
         try
         {
             var deleted = await AssistantKnowledgeService.DeleteEntryAsync(id);
@@ -560,6 +683,7 @@
     }
     private async Task ToggleArchivedReservations()
     {
+        if (!isStaffUser) { GoStaffLogin(); return; }
         showArchivedReservations = !showArchivedReservations;
         await GoStaff();
     }
@@ -649,11 +773,15 @@
     }
 
     private void CancelReservation() { showReservationForm = false; formMessage = ""; }
-    private void ShowLoginNotice() => loginMessage = "Sign-in is a visual prototype and does not verify an account yet. Use the demo desk button below.";
-
     private async Task ChangeStatus(Reservation reservation, ChangeEventArgs args)
     {
+        if (!isStaffUser) { GoStaffLogin(); return; }
         var newStatus = args.Value?.ToString() ?? "Pending";
+        if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled"))
+        {
+            staffMessage = "Choose a valid reservation status.";
+            return;
+        }
 
         if (newStatus == "Approved" && reservations.Any(other =>
             other != reservation &&
@@ -682,6 +810,7 @@
 
     private async Task ArchiveReservation(Reservation reservation)
     {
+        if (!isStaffUser) { GoStaffLogin(); return; }
         var archive = !showArchivedReservations;
         var saved = await ReservationService.SetReservationArchivedAsync(reservation.Id, archive);
 
@@ -695,11 +824,18 @@
         staffMessage = archive ? "Request archived. You can find it under archived requests." : "Request restored to active requests.";
     }
 
-    private void RequestDelete(Reservation reservation) => reservationIdToDelete = reservation.Id;
-    private void CancelDelete() => reservationIdToDelete = null;
+    private void RequestDelete(Reservation reservation)
+    {
+        if (isOwner) reservationIdToDelete = reservation.Id;
+    }
+    private void CancelDelete()
+    {
+        if (isOwner) reservationIdToDelete = null;
+    }
 
     private async Task DeleteReservation(Reservation reservation)
     {
+        if (!isOwner) return;
         var deleted = await ReservationService.DeleteReservationAsync(reservation.Id);
 
         if (!deleted)

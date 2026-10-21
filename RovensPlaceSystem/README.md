@@ -24,13 +24,13 @@ dotnet run
 
 ## SQLite database
 
-The app stores reservations in the local SQLite file `RovensPlace.db`. From this folder, apply the included database migrations with:
+The app currently uses SQLite in the local file `RovensPlace.db`. The local development database is separate from the Render deployment database. Render's free web service has an ephemeral filesystem, so its SQLite data can be lost when the service restarts or redeploys. Neon has not been connected yet. From this folder, apply the included SQLite migrations with:
 
 ```powershell
 dotnet ef database update
 ```
 
-The database file is excluded from Git. Each computer or deployment creates its own database when the migrations are applied.
+The database file is excluded from Git. Each computer or deployment creates its own database when the migrations are applied. Do not use the current Render SQLite database as the permanent store for real reservations.
 
 ## AI guest inquiry setup
 
@@ -49,12 +49,18 @@ The free Gemini API tier has usage limits, and Google may use prompts sent throu
 
 ## Reservation desk features and limits
 
-Reservation requests are saved with a **Pending** status. The staff desk loads saved requests and can update their status, archive or restore them, and permanently delete them after a confirmation step. Archived requests remain in the database.
+### Sign-in and roles
 
-The staff sign-in screen is still a visual prototype and does not verify an account. The AI information editor is therefore also publicly accessible in this prototype and must not be used with production information until authentication is added. The current approval check is not yet unit-specific: assigning a particular room or kubo and checking date conflicts against individual units remain to be implemented. Rates, capacities, and policies also require confirmation from the resort.
+The guest website remains public. Authorized personnel sign in at `/auth/login`. On a new database, the app creates the initial owner/admin account `admin` with password `12345`. Change this immediately from the **Account settings** panel in the owner desk, especially before sharing the public website. The app stores a password hash, not the password itself.
+
+Only the owner/admin can change the admin login or register staff accounts. Staff accounts require a username and password of at least 8 characters. Owner/admin can manage reservation records, permanently delete a reservation, and add, edit, or delete AI information. Staff can review requests, update reservation status, and archive or restore requests. Guests can use the public site without an account. Changing the admin login invalidates existing sessions and requires signing in again.
+
+Accounts are stored in the app database. The current SQLite database on Render is still ephemeral, so accounts can be lost and the initial `admin` / `12345` account can be recreated after a fresh database. Do not treat this demo credential as safe for long-term public use. Connect a persistent database such as Neon before relying on live accounts, and change the initial password after the first sign-in.
+
+Reservation requests are saved with a **Pending** status. Archived requests remain in the database. The current approval check is not yet unit-specific: assigning a particular room or kubo and checking date conflicts against individual units remain to be implemented. Rates, capacities, and policies also require confirmation from the resort.
 
 Build and run the front end through the same .NET/Visual Studio toolchain. The Razor page uses C# event handlers; there is no project-authored JavaScript front end or JavaScript build step. Blazor loads its own runtime script to handle browser/server interactivity.
 
 ## Prototype-only functions and limits
 
-The site includes sample availability and an AI guest assistant that requires a Gemini API key. It has no real account verification. The staff desk is not protected by authentication. Do not use it for real guest bookings. Unit-level availability, occupancy, rates, amenities, policies, booking rules, and payment handling must be confirmed and implemented before operational use.
+The site includes sample availability and an AI guest assistant that requires a Gemini API key. Authentication now protects staff-only actions, but persistent hosting storage, unit-level availability, occupancy, rates, amenities, policies, booking rules, and payment handling still need to be confirmed and implemented before operational use.

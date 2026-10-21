@@ -237,7 +237,7 @@ namespace RovensPlaceSystem.Migrations
                         new
                         {
                             Id = -10,
-                            Answer = "Burgos attractions include Cabongaoan White Sand Beach, Pao Beach, Paratek Beach, Rolling Hills, and Sangbay Falls. Cabongaoan is known for its beach and coastal rock formations. The Death/Depth Pool is a natural tidal pool near the rocky part of the shore. Tides and waves can change conditions, and the rocky path may be sharp or slippery. Wear suitable footwear and ask resort staff about current access and safety before visiting or swimming. Please also check with staff for directions, fees, and conditions at the other sights.",
+                            Answer = "Local sights around Burgos include Cabongaoan White Sand Beach, Pao Beach, Paratek Beach, Rolling Hills, and Sangbay Falls. Cabongaoan Beach is known for its pale sand and clear water. The Death/Depth Pool is among the coastal rock formations; reaching it involves a walk over sharp, uneven rocks, so wear sturdy footwear. Pao Beach is another coastal option, and visitors may encounter rock formations around Paratek Beach. Ask resort staff to confirm current access, directions, fees, and conditions for all sights before setting out. Tides and waves can make the Death/Depth Pool dangerous; ask staff about current conditions and do not enter if conditions are rough or uncertain.",
                             Question = "What local sights can guests visit in Burgos?",
                             UpdatedAtUtc = new DateTime(2026, 10, 22, 0, 0, 0, 0, DateTimeKind.Utc)
                         },
@@ -272,7 +272,7 @@ namespace RovensPlaceSystem.Migrations
                         new
                         {
                             Id = -15,
-                            Answer = "Tent pitching is included with the resort entrance fee. The standard entrance fee is ₱100 per guest, and guests can pitch their tent after paying. Please contact resort staff to confirm if rates have changed.",
+                            Answer = "The standard resort entrance fee is ₱100 per guest, and pitching your own tent is included after paying the entrance fee. Please contact resort staff to confirm the current rate and arrangements before your visit.",
                             Question = "What is the current rate for tent or camping stays?",
                             UpdatedAtUtc = new DateTime(2026, 10, 22, 0, 0, 0, 0, DateTimeKind.Utc)
                         },

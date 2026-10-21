@@ -278,28 +278,31 @@
                     }
                     else
                     {
-                        <div class="knowledge-entry-list">
-                            @foreach (var entry in knowledgeEntries)
-                            {
-                                <article class="knowledge-entry">
-                                    <h3>@entry.Question</h3>
-                                    <p>@entry.Answer</p>
-                                    <small>Updated @FormatManilaTime(entry.UpdatedAtUtc) Manila time</small>
-                                    <div class="button-row">
-                                        <button class="secondary-button" type="button" @onclick="() => EditAssistantKnowledge(entry)">Edit</button>
-                                        @if (deletingKnowledgeId == entry.Id)
-                                        {
-                                            <span>Delete this AI information?</span>
-                                            <button class="secondary-button" type="button" @onclick="() => DeleteAssistantKnowledgeAsync(entry.Id)">Confirm delete</button>
-                                            <button class="secondary-button" type="button" @onclick="CancelKnowledgeDelete">Keep</button>
-                                        }
-                                        else
-                                        {
-                                            <button class="secondary-button" type="button" @onclick="() => RequestKnowledgeDelete(entry.Id)">Delete</button>
-                                        }
-                                    </div>
-                                </article>
-                            }
+                        <p class="knowledge-count">@knowledgeEntries.Count @(knowledgeEntries.Count == 1 ? "entry" : "entries") · scroll to browse and edit</p>
+                        <div class="knowledge-entry-scroll" aria-label="Saved AI information entries">
+                            <div class="knowledge-entry-list">
+                                @foreach (var entry in knowledgeEntries)
+                                {
+                                    <article class="knowledge-entry">
+                                        <h3>@entry.Question</h3>
+                                        <p>@entry.Answer</p>
+                                        <small>Updated @FormatManilaTime(entry.UpdatedAtUtc) Manila time</small>
+                                        <div class="button-row">
+                                            <button class="secondary-button" type="button" @onclick="() => EditAssistantKnowledge(entry)">Edit</button>
+                                            @if (deletingKnowledgeId == entry.Id)
+                                            {
+                                                <span>Delete this AI information?</span>
+                                                <button class="secondary-button" type="button" @onclick="() => DeleteAssistantKnowledgeAsync(entry.Id)">Confirm delete</button>
+                                                <button class="secondary-button" type="button" @onclick="CancelKnowledgeDelete">Keep</button>
+                                            }
+                                            else
+                                            {
+                                                <button class="secondary-button" type="button" @onclick="() => RequestKnowledgeDelete(entry.Id)">Delete</button>
+                                            }
+                                        </div>
+                                    </article>
+                                }
+                            </div>
                         </div>
                     }
             </section>

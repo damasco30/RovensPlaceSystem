@@ -371,7 +371,7 @@
             }
         </div>
         <div class="quick-questions"><button disabled="@isAssistantSending" @onclick="AskReservationQuestionAsync">How do I request a stay?</button><button disabled="@isAssistantSending" @onclick="AskRateQuestionAsync">What are the rates?</button></div>
-        <p class="assistant-privacy-note">Questions are processed by Google Gemini. Avoid sharing personal or booking details. Please confirm important information with resort staff.</p>
+        <p class="assistant-privacy-note"><strong>Privacy reminder:</strong> Please don’t enter your name, phone number, address, payment details, or booking information here. Questions are processed by Google Gemini. Contact resort staff about bookings.</p>
         <form class="assistant-form" @onsubmit="SendQuestionAsync" @onsubmit:preventDefault="true"><input @bind="question" maxlength="500" placeholder="Ask a question" aria-label="Ask a question" disabled="@isAssistantSending" /><button type="submit" disabled="@isAssistantSending">Send</button></form>
     </aside>
 }

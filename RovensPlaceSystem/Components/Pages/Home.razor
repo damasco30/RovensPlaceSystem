@@ -41,30 +41,30 @@
         <section class="welcome">
             <div class="welcome-photo"></div>
             <div class="welcome-text">
-                <p class="eyebrow">CAPSTONE SYSTEM PROTOTYPE</p>
+                <p class="eyebrow">ROVEN'S PLACE RESORT · PANGASINAN</p>
                 <h1>Welcome to<br /><em>Roven's Place</em></h1>
-                <p>Explore the resort, check sample dates, and send a reservation request for staff review.</p>
+                <p>Explore the resort, browse accommodation options, and send a reservation request to the team.</p>
                 <button class="primary-button" @onclick="GoAvailability">Check availability</button>
             </div>
         </section>
 
         <section class="content-section">
-            <div class="section-title"><div><p class="eyebrow">PHOTO PREVIEW</p><h2>Resort and room photos</h2></div><button class="text-button" @onclick="GoResort">See all photos</button></div>
+            <div class="section-title"><div><p class="eyebrow">EXPLORE THE RESORT</p><h2>Resort and room photos</h2></div><button class="text-button" @onclick="GoResort">See all photos</button></div>
             <div class="stay-grid">
                 @foreach (var stay in stays)
                 {
                     <article class="stay-card">
-                        <img src="@stay.Image" alt="@stay.Name sample photo" />
+                        <img src="@stay.Image" alt="@stay.Name" />
                         <div class="stay-card-copy"><h3>@stay.Name</h3><p>@stay.Description</p></div>
                     </article>
                 }
             </div>
-            <p class="prototype-note">Sample listings only. Exact unit counts and some rates still need confirmation from the resort.</p>
+            <p class="prototype-note">Rates, capacity, and availability can vary. Resort staff will confirm the details for your dates and group.</p>
         </section>
     }
     else if (currentPage == "availability")
     {
-        <section class="page-heading"><p class="eyebrow">GUEST RESERVATION</p><h1>Check sample availability</h1><p>Choose dates and guest count. Check-in is reported as 2:00 PM and check-out as 12:00 noon. This demo uses sample availability only.</p></section>
+        <section class="page-heading"><p class="eyebrow">PLAN YOUR STAY</p><h1>Request a stay</h1><p>Choose your preferred dates and group size to browse accommodations. Staff will confirm availability and current rates. Check-in is listed as 2:00 PM and check-out as 12:00 noon; please confirm when booking.</p></section>
         <section class="content-section narrow-section">
             <div class="search-box">
                 <label>Check-in date<input type="date" value="@checkInValue" @onchange="UpdateCheckIn" /></label>
@@ -92,12 +92,12 @@
                 @foreach (var stay in stays)
                 {
                     <article class="stay-card">
-                        <img src="@stay.Image" alt="@stay.Name sample photo" />
+                        <img src="@stay.Image" alt="@stay.Name" />
                         <div class="stay-card-copy">
                             <h3>@stay.Name</h3>
                             <p>@stay.Description</p>
                             <p class="rate-text"><strong>Rate:</strong> @stay.RateSummary</p>
-                            <p class="status-text">@(IsAvailable(stay.Id) ? "Available in demo" : "Not available for those dates")</p>
+                            <p class="status-text">@(IsAvailable(stay.Id) ? "No approved booking conflict is recorded. Staff will confirm availability." : "An approved request is recorded for these dates. Contact staff to check alternatives.")</p>
                             <button class="secondary-button" @onclick="() => StartReservation(stay.Id)">Request this stay</button>
                         </div>
                     </article>
@@ -108,12 +108,12 @@
             {
                 <section class="form-card">
                     <h2>Reservation request</h2>
-                    <p>Use sample details for this prototype. Your request is saved for staff review and is not confirmed until approved. No payment is collected here.</p>
+                    <p>Your request will be sent to resort staff for review. It is not a confirmed booking until staff contacts you. No payment is collected on this website.</p>
                     <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                         <label>Full name<input @bind="guestName" required maxlength="80" /></label>
                         <label>Phone or Messenger<input @bind="guestContact" required maxlength="80" /></label>
                         <label>Accommodation<select @bind="selectedStayId" required><option value="">Choose an accommodation</option>@foreach (var stay in stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
-                        <div class="button-row"><button class="primary-button" type="submit">Send demo request</button><button class="secondary-button" type="button" @onclick="CancelReservation">Cancel</button></div>
+                        <div class="button-row"><button class="primary-button" type="submit">Send reservation request</button><button class="secondary-button" type="button" @onclick="CancelReservation">Cancel</button></div>
                     </form>
                 </section>
             }
@@ -125,21 +125,21 @@
     }
     else if (currentPage == "resort")
     {
-        <section class="page-heading"><p class="eyebrow">ROVEN'S PLACE RESORT</p><h1>Resort information</h1><p>Details below are based on information provided to the project. Contact the resort to confirm current rates, availability, and policies.</p></section>
+        <section class="page-heading"><p class="eyebrow">ROVEN'S PLACE RESORT</p><h1>Resort information</h1><p>Explore accommodations, rates, facilities, and ways to contact the resort. Please confirm current details with staff before your visit.</p></section>
         <section class="content-section">
-            <h2 class="subheading">Accommodation and reported rates</h2>
+            <h2 class="subheading">Accommodation and rates</h2>
             <div class="stay-grid">
                 @foreach (var stay in stays)
                 {
-                    <article class="rate-card"><h3>@stay.Name</h3><p>@stay.Description</p><p class="rate-text"><strong>Reported rate:</strong> @stay.RateSummary</p></article>
+                    <article class="rate-card"><h3>@stay.Name</h3><p>@stay.Description</p><p class="rate-text"><strong>Rate information:</strong> @stay.RateSummary</p></article>
                 }
             </div>
-            <p class="prototype-note">Single Fan Kubo rates are reported by guest-count tier. Other accommodation rates may also vary by guest count, but exact amounts need to be confirmed directly with the resort.</p>
+            <p class="prototype-note">Rates may vary by guest count, date, or accommodation. Contact the resort to confirm the total for your stay.</p>
             <div class="contact-card">
                 <h2>Need a confirmed answer?</h2>
                 <p>Call or text the resort: <a href="tel:09279957606">0927 995 7606</a> or <a href="tel:09061078860">0906 107 8860</a>.</p>
                 <p>You can also message the official <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Cabongaoan Beach - Roven's Place</a> Facebook page.</p>
-                <p class="prototype-note">Contact details were provided to the project and should be confirmed by the resort before public use.</p>
+                <p class="prototype-note">For the latest rates, availability, and policies, please contact the resort directly.</p>
             </div>
             <h2 class="subheading">Cottages and beach area</h2>
             <div class="photo-grid">
@@ -157,7 +157,7 @@
             <div class="photo-grid">
                 @foreach (var photo in facilityPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
             </div>
-            <p class="prototype-note">The number of units for some accommodation types, exact capacities, amenities, and policies still need confirmation.</p>
+            <p class="prototype-note">Accommodation capacity and included amenities can vary. Please confirm what is included with resort staff when you book.</p>
         </section>
     }
     else if (currentPage == "staff-login")
@@ -350,8 +350,8 @@
         </section>
     </div>
     <div class="footer-bottom">
-        <span>© @DateTime.Now.Year Roven's Place · Capstone prototype</span>
-        <span>AI questions are sent to Google Gemini. Please do not enter personal or booking details.</span>
+        <span>© @DateTime.Now.Year Roven's Place Resort · Pangasinan</span>
+        <span>AI replies are generated by Google Gemini and may not always be accurate. Avoid sharing personal or booking details; confirm information with resort staff.</span>
     </div>
 </footer>
 
@@ -371,7 +371,7 @@
             }
         </div>
         <div class="quick-questions"><button disabled="@isAssistantSending" @onclick="AskReservationQuestionAsync">How do I request a stay?</button><button disabled="@isAssistantSending" @onclick="AskRateQuestionAsync">What are the rates?</button></div>
-        <p class="assistant-privacy-note">Evaluation only: questions are sent to Google Gemini. On its free tier, Google may use prompts to improve its products. Don’t enter personal or booking details.</p>
+        <p class="assistant-privacy-note">Questions are processed by Google Gemini. Avoid sharing personal or booking details. Please confirm important information with resort staff.</p>
         <form class="assistant-form" @onsubmit="SendQuestionAsync" @onsubmit:preventDefault="true"><input @bind="question" maxlength="500" placeholder="Ask a question" aria-label="Ask a question" disabled="@isAssistantSending" /><button type="submit" disabled="@isAssistantSending">Send</button></form>
     </aside>
 }
@@ -437,11 +437,11 @@
 
     private readonly List<StayOption> stays = new()
     {
-        new("single-kubo", "Single Fan Kubo", "Fan-cooled accommodation; reported guest capacity is up to 6.", "₱1,500 for 2–3 guests; ₱2,000 for 4; ₱2,500 for 5–6 guests per day." , "/images/Cottage%204.jpg"),
-        new("twin-kubo", "Twin Fan Kubo", "2 units reported: TK1A-1B and TK2A-2B. Each unit has 2 rooms, with 4–6 people per room (8–12 people total per Twin Kubo).", "₱3,500 flat rate per Twin Kubo (as shown in the resort video).", "/images/twin%20kubo%20a2.jpg"),
+        new("single-kubo", "Single Fan Kubo", "Fan-cooled accommodation for up to 6 guests.", "₱1,500 for 2–3 guests; ₱2,000 for 4; ₱2,500 for 5–6 guests per day." , "/images/Cottage%204.jpg"),
+        new("twin-kubo", "Twin Fan Kubo", "Two rooms, with space for 4–6 guests per room (8–12 guests total).", "₱3,500 per Twin Fan Kubo.", "/images/twin%20kubo%20a2.jpg"),
         new("aircon-room", "Air-Conditioned Room", "Air-conditioned room; exact capacity and included amenities need confirmation.", "Guest-count pricing will follow the tiered approach; contact the resort for this room's exact rates.", "/images/Room%202.jpg"),
-        new("open-cottage", "Open Cottage · Day Use", "For daytime resting and spending time near the beach.", "Reported estimates differ; contact the resort for the current rate.", "/images/Beach%20Cottages.jpg"),
-        new("camping", "Tent Camping", "Beachfront tent camping. Ask the resort where tents may be pitched.", "Tent fee varies by date/booking; contact the resort for the current amount.", "/images/cabongawan%20tent.jpg")
+        new("open-cottage", "Open Cottage · Day Use", "For daytime resting and spending time near the beach.", "Contact the resort for the current rate.", "/images/Beach%20Cottages.jpg"),
+        new("camping", "Tent Camping", "Pitch your own tent after paying the resort entrance fee. Contact staff to confirm the latest arrangements.", "₱100 entrance fee per guest; tent pitching is included. Please confirm current rates with the resort.", "/images/cabongawan%20tent.jpg")
     };
 
     private readonly List<Photo> cottagePhotos = new()
@@ -775,7 +775,7 @@
     private void SearchAvailability()
     {
         if (!ValidGuestCount()) { formMessage = "For groups of 16 or more, enter the exact number of guests."; return; }
-        formMessage = ValidDates() ? $"Showing sample results for {checkInValue} to {checkOutValue}, {guestCount} guest(s)." : "Enter a valid check-in and check-out date.";
+        formMessage = ValidDates() ? $"Accommodation options for {checkInValue} to {checkOutValue}, {guestCount} guest(s). Staff will confirm availability." : "Enter a valid check-in and check-out date.";
     }
 
     private bool ValidGuestCount() => guestCountSelection != "custom" || guestCount >= 16;
@@ -799,7 +799,7 @@
     private void StartReservation(string stayId)
     {
         if (!ValidDates()) { formMessage = "Enter valid dates before requesting a stay."; return; }
-        if (!IsAvailable(stayId)) { formMessage = "This sample listing has an approved request for those dates."; return; }
+        if (!IsAvailable(stayId)) { formMessage = "An approved request is recorded for this accommodation type on those dates. Contact staff to check alternatives."; return; }
         selectedStayId = stayId;
         showReservationForm = true;
         formMessage = "";
@@ -810,8 +810,8 @@
         if (!ValidGuestCount()) { formMessage = "For groups of 16 or more, enter the exact number of guests."; return; }
         if (!ValidDates()) { formMessage = "Enter a valid check-in and check-out date."; return; }
         var stay = stays.FirstOrDefault(s => s.Id == selectedStayId);
-        if (stay is null) { formMessage = "Choose a sample accommodation."; return; }
-        if (!IsAvailable(stay.Id)) { formMessage = "This sample listing is no longer available for those dates."; return; }
+        if (stay is null) { formMessage = "Choose an accommodation."; return; }
+        if (!IsAvailable(stay.Id)) { formMessage = "An approved request is recorded for this accommodation type on those dates. Contact staff to check alternatives."; return; }
         var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var accommodationTypeId = stay.Id switch
@@ -860,7 +860,7 @@
             reservation.CheckIn < other.CheckOut &&
             reservation.CheckOut > other.CheckIn))
         {
-            staffMessage = "That date range conflicts with another approved demo request.";
+            staffMessage = "That date range conflicts with another approved reservation request.";
             return;
         }
 

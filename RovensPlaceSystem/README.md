@@ -24,7 +24,7 @@ dotnet run
 
 ## SQLite database
 
-The app currently uses SQLite in the local file `RovensPlace.db`. The local development database is separate from the Render deployment database. Render's free web service has an ephemeral filesystem, so its SQLite data can be lost when the service restarts or redeploys. Neon has not been connected yet. From this folder, apply the included SQLite migrations with:
+The app uses SQLite in the local file `RovensPlace.db` for local development. The local development database is separate from the Render deployment database. Render uses Neon PostgreSQL when `DATABASE_URL` is set; do not rely on a SQLite file in Render's ephemeral filesystem for persistent data. From this folder, apply the included SQLite migrations with:
 
 ```powershell
 dotnet ef database update
@@ -40,7 +40,7 @@ The first Neon database startup creates the schema, catalog/AI sample rows, and 
 
 ## AI guest inquiry setup
 
-The guest assistant uses Google's Gemini API and follows the resort-topic rules in `Services/GuestInquiryService.cs`. Current staff-approved question-and-answer details are stored in the SQLite `AssistantKnowledgeEntries` table and included with each new inquiry. Staff can add, edit, and delete those details from the **AI information** section of the staff desk; changes apply to the next guest question without a code edit. The API key must stay private and must not be committed to Git.
+The guest assistant uses Google's Gemini API and follows the resort-topic rules in `Services/GuestInquiryService.cs`. Current staff-approved question-and-answer details are stored in the active database (`AssistantKnowledgeEntries`) and included with each new inquiry. The guest assistant is instructed to answer in the same language as the guest, including Filipino/Tagalog and Taglish. The owner can add, edit, and delete those details from the **AI information** section of the staff desk; changes apply to the next guest question without a code edit. The API key must stay private and must not be committed to Git.
 
 For local development in PowerShell, set the key in the terminal before starting the app:
 
@@ -61,7 +61,7 @@ The guest website remains public. Authorized personnel sign in at `/auth/login`.
 
 Only the owner/admin can change the admin login or register staff accounts. Staff accounts require a username and password of at least 8 characters. Owner/admin can manage reservation records, permanently delete a reservation, and add, edit, or delete AI information. Staff can review requests, update reservation status, and archive or restore requests. Guests can use the public site without an account. Changing the admin login invalidates existing sessions and requires signing in again.
 
-Accounts are stored in the app database. The current SQLite database on Render is still ephemeral, so accounts can be lost and the initial `admin` / `12345` account can be recreated after a fresh database. Do not treat this demo credential as safe for long-term public use. Connect a persistent database such as Neon before relying on live accounts, and change the initial password after the first sign-in.
+Accounts are stored in the app database. The Render deployment uses Neon PostgreSQL when `DATABASE_URL` is configured; local development continues to use SQLite. Do not treat the demo `admin` / `12345` credential as safe for long-term public use, and change the initial password before sharing the site publicly.
 
 Reservation requests are saved with a **Pending** status. Archived requests remain in the database. The current approval check is not yet unit-specific: assigning a particular room or kubo and checking date conflicts against individual units remain to be implemented. Rates, capacities, and policies also require confirmation from the resort.
 

@@ -97,7 +97,7 @@
                             <h3>@stay.Name</h3>
                             <p>@stay.Description</p>
                             <p class="rate-text"><strong>Rate:</strong> @stay.RateSummary</p>
-                            <p class="status-text">@(IsAvailable(stay.Id) ? "No approved booking conflict is recorded. Staff will confirm availability." : "An approved request is recorded for these dates. Contact staff to check alternatives.")</p>
+                            <p class="status-text">@(IsAvailable(stay.Id) ? "Request these dates; staff will confirm availability." : "This stay may be unavailable for these dates. Contact staff about other options.")</p>
                             <button class="secondary-button" @onclick="() => StartReservation(stay.Id)">Request this stay</button>
                         </div>
                     </article>
@@ -439,7 +439,7 @@
     {
         new("single-kubo", "Single Fan Kubo", "Fan-cooled accommodation for up to 6 guests.", "₱1,500 for 2–3 guests; ₱2,000 for 4; ₱2,500 for 5–6 guests per day." , "/images/Cottage%204.jpg"),
         new("twin-kubo", "Twin Fan Kubo", "Two rooms, with space for 4–6 guests per room (8–12 guests total).", "₱3,500 per Twin Fan Kubo.", "/images/twin%20kubo%20a2.jpg"),
-        new("aircon-room", "Air-Conditioned Studio Type Room (Casa)", "Air-conditioned studio with a private kitchen, refrigerator, rice cooker, electric kettle, cooking and dining wares, and a private bathroom.", "Guest-count pricing follows the resort's tiered approach. Contact the resort for the rate for your group and dates.", "/images/Room%202.jpg"),
+        new("aircon-room", "Air-Conditioned Studio Type Room (Casa)", "Air-conditioned studio with a private kitchen and bathroom.", "Contact the resort for rates.", "/images/Room%202.jpg"),
         new("open-cottage", "Open Cottage · Day Use", "For daytime resting and spending time near the beach.", "Contact the resort for the current rate.", "/images/Beach%20Cottages.jpg"),
         new("camping", "Tent Camping", "Pitch your own tent after paying the resort entrance fee. Contact staff to confirm the latest arrangements.", "₱100 entrance fee per guest; tent pitching is included. Please confirm current rates with the resort.", "/images/cabongawan%20tent.jpg")
     };
@@ -799,7 +799,7 @@
     private void StartReservation(string stayId)
     {
         if (!ValidDates()) { formMessage = "Enter valid dates before requesting a stay."; return; }
-        if (!IsAvailable(stayId)) { formMessage = "An approved request is recorded for this accommodation type on those dates. Contact staff to check alternatives."; return; }
+        if (!IsAvailable(stayId)) { formMessage = "This stay may be unavailable for these dates. Contact staff about other options."; return; }
         selectedStayId = stayId;
         showReservationForm = true;
         formMessage = "";
@@ -811,7 +811,7 @@
         if (!ValidDates()) { formMessage = "Enter a valid check-in and check-out date."; return; }
         var stay = stays.FirstOrDefault(s => s.Id == selectedStayId);
         if (stay is null) { formMessage = "Choose an accommodation."; return; }
-        if (!IsAvailable(stay.Id)) { formMessage = "An approved request is recorded for this accommodation type on those dates. Contact staff to check alternatives."; return; }
+        if (!IsAvailable(stay.Id)) { formMessage = "This stay may be unavailable for these dates. Contact staff about other options."; return; }
         var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var accommodationTypeId = stay.Id switch

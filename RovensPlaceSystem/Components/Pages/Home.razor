@@ -199,7 +199,7 @@
                             <td>
                                 @if (!showArchivedReservations)
                                 {
-                                    <button class="secondary-button" disabled="@(SelectedReservationStatus(reservation) == reservation.Status)" @onclick="() => SaveReservationStatusAsync(reservation)">Save status change</button>
+                                    <button class="secondary-button" disabled="@(SelectedReservationStatus(reservation) == reservation.Status)" @onclick="() => SaveReservationStatusAsync(reservation)">Confirm</button>
                                 }
                                 @if (showArchivedReservations)
                                 {
@@ -884,7 +884,7 @@
         pendingReservationStatuses[reservation.Id] = newStatus;
         staffMessage = newStatus == reservation.Status
             ? "The request is unchanged. Choose a different status to make an update."
-            : $"{newStatus} selected. The request will update only after you click Save status change.";
+            : $"Status set to {newStatus}. Select Confirm to save this change.";
     }
 
     private async Task SaveReservationStatusAsync(Reservation reservation)

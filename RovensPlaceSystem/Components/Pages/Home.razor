@@ -51,7 +51,7 @@
         <section class="content-section">
             <div class="section-title"><div><p class="eyebrow">EXPLORE THE RESORT</p><h2>Resort and room photos</h2></div><button class="text-button" @onclick="GoResort">See all photos</button></div>
             <div class="stay-grid">
-                @foreach (var stay in stays)
+                @foreach (var stay in AccommodationCatalog.Stays)
                 {
                     <article class="stay-card">
                         <img src="@stay.Image" alt="@stay.Name" />
@@ -89,7 +89,7 @@
             </div>
             <h2 class="subheading">Accommodation options</h2>
             <div class="stay-grid">
-                @foreach (var stay in stays)
+                @foreach (var stay in AccommodationCatalog.Stays)
                 {
                     <article class="stay-card">
                         <img src="@stay.Image" alt="@stay.Name" />
@@ -112,7 +112,7 @@
                     <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                         <label>Full name<input @bind="guestName" required maxlength="80" /></label>
                         <label>Phone or Messenger<input @bind="guestContact" required maxlength="80" /></label>
-                        <label>Accommodation<select @bind="selectedStayId" required><option value="">Choose an accommodation</option>@foreach (var stay in stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
+                        <label>Accommodation<select @bind="selectedStayId" required><option value="">Choose an accommodation</option>@foreach (var stay in AccommodationCatalog.Stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
                         <div class="button-row"><button class="primary-button" type="submit">Send reservation request</button><button class="secondary-button" type="button" @onclick="CancelReservation">Cancel</button></div>
                     </form>
                 </section>
@@ -129,7 +129,7 @@
         <section class="content-section">
             <h2 class="subheading">Accommodation and rates</h2>
             <div class="stay-grid">
-                @foreach (var stay in stays)
+                @foreach (var stay in AccommodationCatalog.Stays)
                 {
                     <article class="rate-card"><h3>@stay.Name</h3><p>@stay.Description</p><p class="rate-text"><strong>Rate information:</strong> @stay.RateSummary</p></article>
                 }
@@ -458,15 +458,6 @@
             currentPage = "staff-login";
         }
     }
-
-    private readonly List<StayOption> stays = new()
-    {
-        new("single-kubo", "Single Fan Kubo", "Fan-cooled accommodation for up to 6 guests.", "₱1,500 for 2–3 guests; ₱2,000 for 4; ₱2,500 for 5–6 guests per day." , "/images/Cottage%204.jpg"),
-        new("twin-kubo", "Twin Fan Kubo", "Two rooms, with space for 4–6 guests per room (8–12 guests total).", "₱3,500 per Twin Fan Kubo.", "/images/twin%20kubo%20a2.jpg"),
-        new("aircon-room", "Air-Conditioned Studio Type Room (Casa)", "Air-conditioned studio with a private kitchen and bathroom.", "Contact the resort for rates.", "/images/Room%202.jpg"),
-        new("open-cottage", "Open Cottage · Day Use", "For daytime resting and spending time near the beach.", "Contact the resort for the current rate.", "/images/Beach%20Cottages.jpg"),
-        new("camping", "Tent Camping", "Pitch your own tent after paying the resort entrance fee. Contact staff to confirm the latest arrangements.", "₱100 entrance fee per guest; tent pitching is included. Please confirm current rates with the resort.", "/images/cabongawan%20tent.jpg")
-    };
 
     private readonly List<Photo> cottagePhotos = new()
     {
@@ -833,7 +824,7 @@
     {
         if (!ValidGuestCount()) { formMessage = "For groups of 16 or more, enter the exact number of guests."; return; }
         if (!ValidDates()) { formMessage = "Enter a valid check-in and check-out date."; return; }
-        var stay = stays.FirstOrDefault(s => s.Id == selectedStayId);
+        var stay = AccommodationCatalog.Stays.FirstOrDefault(s => s.Id == selectedStayId);
         if (stay is null) { formMessage = "Choose an accommodation."; return; }
         if (!IsAvailable(stay.Id)) { formMessage = "This stay may be unavailable for these dates. Contact staff about other options."; return; }
         var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -971,7 +962,6 @@
         }
     }
 
-    private record StayOption(string Id, string Name, string Description, string RateSummary, string Image);
     private record Photo(string Image, string Caption);
     private record ChatMessage(bool FromGuest, string Text);
     private class Reservation(string guestName, string contact, int guestCount, string stayId, string stayName, DateOnly checkIn, DateOnly checkOut, string status)

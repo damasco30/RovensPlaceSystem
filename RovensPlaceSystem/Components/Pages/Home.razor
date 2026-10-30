@@ -355,7 +355,16 @@
     </div>
 </footer>
 
-<button class="assistant-button" @onclick="ToggleAssistant">@(showAssistant ? "Close guest help" : "Guest help")</button>
+<button class="assistant-button" @onclick="ToggleAssistant" aria-label="@(showAssistant ? "Close AI guest assistant" : "Open AI guest assistant")">
+    @if (!showAssistant)
+    {
+        <svg class="assistant-button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4.5 5.5h15v11h-9l-5 3v-14Z" />
+            <path d="M8 9h8M8 13h5" />
+        </svg>
+    }
+    <span>@(showAssistant ? "Close AI assistant" : "Ask the AI assistant")</span>
+</button>
 @if (showAssistant)
 {
     <aside class="assistant-panel" aria-label="Guest FAQ assistant">

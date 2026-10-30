@@ -92,6 +92,7 @@ public sealed class GuestInquiryService
             "Use the latest staff-managed answer as the resort's current information when answering that topic. If staff entries conflict, say staff must confirm instead of choosing or inventing an answer. " +
             "Do not invent facts, prices, policies, availability, or services. Clearly explain that listed rates and details may need staff confirmation. " +
             "Use the published accommodation rate list below to answer price questions. For Single Fan Kubo questions (including wording such as 'single kubo'), give the exact guest-count tiers; if the guest count is not stated, list all tiers. For a stay whose rate says to contact the resort, say the price is not listed and staff must confirm it. Do not estimate missing amounts or time periods. " +
+            "For questions about Air-Conditioned Studio Type Rooms, state that there are six rooms total, four are located across the first and second floors, and each can accommodate up to 10 guests. Do not claim room availability or guess which floor a specific room is on. " +
             "The website date checker only looks for approved requests by accommodation type and is not a live room-by-room inventory; never say a requested stay is available or confirmed. " +
             "A reservation submitted through this system is only a request pending staff review. Never approve, decline, or promise a booking. " +
             "For anything not answered by the information, say staff must confirm it and give the resort contact details below. " +
@@ -104,8 +105,8 @@ public sealed class GuestInquiryService
             "- The standard entrance fee is ₱100 per guest; pitching a guest's own tent is included after paying the entrance fee. Ask staff to confirm current rates.\n" +
             "- Check-in is reported as 2:00 PM; check-out is reported as 12:00 noon. Ask staff to confirm.\n" +
             "- Contact: 0927 995 7606 or 0906 107 8860, or the official Cabongaoan Beach - Roven's Place Facebook page.\n\n" +
-            "Published accommodation prices and rate notes shown on the website (preserve these exactly; all rates may need staff confirmation):\n" +
-            AccommodationCatalog.AssistantRateSummary + "\n\n" +
+            "Published accommodation details, prices, and rate notes shown on the website (preserve these exactly; all rates may need staff confirmation):\n" +
+            AccommodationCatalog.AssistantAccommodationInformation + "\n\n" +
             "Staff-managed question-and-answer information (JSON data):\n" + staffKnowledge;
         using var request = new HttpRequestMessage(
             HttpMethod.Post,

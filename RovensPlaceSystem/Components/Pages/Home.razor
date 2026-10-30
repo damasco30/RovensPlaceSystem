@@ -195,8 +195,12 @@
                             <td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td>
                             <td>@reservation.StayName</td>
                             <td>@reservation.GuestCount</td>
-                            <td><select value="@reservation.Status" disabled="@showArchivedReservations" @onchange="e => ChangeStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option>Completed</option></select></td>
+                            <td><select value="@SelectedReservationStatus(reservation)" disabled="@showArchivedReservations" @onchange="e => SelectReservationStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option>Completed</option></select></td>
                             <td>
+                                @if (!showArchivedReservations)
+                                {
+                                    <button class="secondary-button" disabled="@(SelectedReservationStatus(reservation) == reservation.Status)" @onclick="() => SaveReservationStatusAsync(reservation)">Save status change</button>
+                                }
                                 @if (showArchivedReservations)
                                 {
                                     <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">Restore</button>
@@ -417,6 +421,7 @@
     private bool isAssistantSending;
     private string question = "";
     private bool showArchivedReservations;
+    private readonly Dictionary<int, string> pendingReservationStatuses = new();
     private List<AssistantKnowledgeEntry> knowledgeEntries = new();
     private string knowledgeQuestion = "";
     private string knowledgeAnswer = "";
@@ -532,6 +537,7 @@
             newOwnerUsername = currentUser.Identity?.Name ?? "admin";
         }
 
+        pendingReservationStatuses.Clear();
         var savedReservations = await ReservationService.GetReservationsAsync(showArchivedReservations);
 
         reservations = savedReservations.Select(reservation => new Reservation(
@@ -861,10 +867,30 @@
     }
 
     private void CancelReservation() { showReservationForm = false; formMessage = ""; }
-    private async Task ChangeStatus(Reservation reservation, ChangeEventArgs args)
+    private string SelectedReservationStatus(Reservation reservation) =>
+        pendingReservationStatuses.TryGetValue(reservation.Id, out var selectedStatus)
+            ? selectedStatus
+            : reservation.Status;
+
+    private void SelectReservationStatus(Reservation reservation, ChangeEventArgs args)
+    {
+        var newStatus = args.Value?.ToString() ?? reservation.Status;
+        if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
+        {
+            staffMessage = "Choose a valid reservation status.";
+            return;
+        }
+
+        pendingReservationStatuses[reservation.Id] = newStatus;
+        staffMessage = newStatus == reservation.Status
+            ? "The request is unchanged. Choose a different status to make an update."
+            : $"{newStatus} selected. The request will update only after you click Save status change.";
+    }
+
+    private async Task SaveReservationStatusAsync(Reservation reservation)
     {
         if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
-        var newStatus = args.Value?.ToString() ?? "Pending";
+        var newStatus = SelectedReservationStatus(reservation);
         if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
         {
             staffMessage = "Choose a valid reservation status.";
@@ -893,6 +919,7 @@
         }
 
         reservation.Status = newStatus;
+        pendingReservationStatuses.Remove(reservation.Id);
         staffMessage = "Reservation status saved.";
     }
 

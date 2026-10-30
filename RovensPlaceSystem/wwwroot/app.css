@@ -212,6 +212,7 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .photo-grid img { display: block; width: 100%; height: 220px; object-fit: cover; }
 .photo-grid figcaption { padding: 10px 12px; color: #58695f; font-size: 13px; }
 .desk-summary { display: flex; gap: 24px; padding: 16px 0; }
+.archive-status-note { color: #68766f; font-size: 0.875rem; }
 .empty-message { padding: 22px; background: #fffefa; color: #68756e; }
 .table-wrap { overflow-x: auto; border: 1px solid #e7e3d9; background: #fffefa; }
 .ai-knowledge-section { margin-top: 52px; padding: 26px; border: 1px solid #e7e3d9; background: #fffefa; }

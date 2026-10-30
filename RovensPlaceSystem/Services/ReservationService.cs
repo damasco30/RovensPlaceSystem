@@ -35,6 +35,11 @@ namespace RovensPlaceSystem.Services
                 return false;
             }
 
+            if (reservation.IsArchived)
+            {
+                return false;
+            }
+
             reservation.Status = newStatus;
             await _database.SaveChangesAsync();
             return true;
@@ -49,21 +54,12 @@ namespace RovensPlaceSystem.Services
                 return false;
             }
 
-            reservation.IsArchived = isArchived;
-            await _database.SaveChangesAsync();
-            return true;
-        }
-
-        public async Task<bool> DeleteReservationAsync(int reservationId)
-        {
-            var reservation = await _database.Reservations.FindAsync(reservationId);
-
-            if (reservation is null)
+            if (isArchived && reservation.Status is not ("Approved" or "Declined" or "Cancelled" or "Completed"))
             {
                 return false;
             }
 
-            _database.Reservations.Remove(reservation);
+            reservation.IsArchived = isArchived;
             await _database.SaveChangesAsync();
             return true;
         }

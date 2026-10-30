@@ -173,7 +173,14 @@
         <section class="page-heading"><p class="eyebrow">@(isOwner ? "OWNER / ADMIN" : "AUTHORIZED STAFF")</p><h1>Reservation desk</h1><p>Review guest requests and update their status. Reservation requests are not confirmed until staff approves them.</p></section>
         <section class="content-section narrow-section">
             <button class="secondary-button" @onclick="ToggleArchivedReservations">@(showArchivedReservations ? "Show active requests" : "Show archived requests")</button>
-            <div class="desk-summary"><span>Pending: <strong>@reservations.Count(r => r.Status == "Pending")</strong></span><span>Approved: <strong>@reservations.Count(r => r.Status == "Approved")</strong></span></div>
+            @if (showArchivedReservations)
+            {
+                <div class="desk-summary"><span>Archived requests: <strong>@reservations.Count</strong></span></div>
+            }
+            else
+            {
+                <div class="desk-summary"><span>Pending: <strong>@reservations.Count(r => r.Status == "Pending")</strong></span><span>Approved: <strong>@reservations.Count(r => r.Status == "Approved")</strong></span></div>
+            }
             @if (reservations.Count == 0)
             {
                 <p class="empty-message">@(showArchivedReservations ? "There are no archived requests." : "There are no active requests yet. Submit a request from the Reservations page.")</p>
@@ -188,18 +195,19 @@
                             <td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td>
                             <td>@reservation.StayName</td>
                             <td>@reservation.GuestCount</td>
-                            <td><select value="@reservation.Status" @onchange="e => ChangeStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option></select></td>
+                            <td><select value="@reservation.Status" disabled="@showArchivedReservations" @onchange="e => ChangeStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option>Completed</option></select></td>
                             <td>
-                                <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">@(showArchivedReservations ? "Restore" : "Archive")</button>
-                                @if (isOwner && reservationIdToDelete == reservation.Id)
+                                @if (showArchivedReservations)
                                 {
-                                    <p>Delete permanently?</p>
-                                    <button class="secondary-button" @onclick="() => DeleteReservation(reservation)">Confirm delete</button>
-                                    <button class="secondary-button" @onclick="CancelDelete">Keep</button>
+                                    <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">Restore</button>
                                 }
-                                else if (isOwner)
+                                else if (IsFinalReservationStatus(reservation.Status))
                                 {
-                                    <button class="secondary-button" @onclick="() => RequestDelete(reservation)">Delete</button>
+                                    <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">Archive</button>
+                                }
+                                else
+                                {
+                                    <small class="archive-status-note">Archive after finalizing</small>
                                 }
                             </td>
                         </tr>
@@ -409,7 +417,6 @@
     private bool isAssistantSending;
     private string question = "";
     private bool showArchivedReservations;
-    private int? reservationIdToDelete;
     private List<AssistantKnowledgeEntry> knowledgeEntries = new();
     private string knowledgeQuestion = "";
     private string knowledgeAnswer = "";
@@ -525,7 +532,6 @@
             newOwnerUsername = currentUser.Identity?.Name ?? "admin";
         }
 
-        reservationIdToDelete = null;
         var savedReservations = await ReservationService.GetReservationsAsync(showArchivedReservations);
 
         reservations = savedReservations.Select(reservation => new Reservation(
@@ -859,7 +865,7 @@
     {
         if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
         var newStatus = args.Value?.ToString() ?? "Pending";
-        if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled"))
+        if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
         {
             staffMessage = "Choose a valid reservation status.";
             return;
@@ -890,6 +896,9 @@
         staffMessage = "Reservation status saved.";
     }
 
+    private static bool IsFinalReservationStatus(string status) =>
+        status is "Approved" or "Declined" or "Cancelled" or "Completed";
+
     private async Task ArchiveReservation(Reservation reservation)
     {
         if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
@@ -898,38 +907,14 @@
 
         if (!saved)
         {
-            staffMessage = "Could not update that request. Reopen the staff desk and try again.";
+            staffMessage = archive
+                ? "Only finalized requests can be archived. Complete, approve, decline, or cancel the request first."
+                : "Could not restore that request. Reopen the staff desk and try again.";
             return;
         }
 
         reservations.Remove(reservation);
         staffMessage = archive ? "Request archived. You can find it under archived requests." : "Request restored to active requests.";
-    }
-
-    private void RequestDelete(Reservation reservation)
-    {
-        if (isOwner) reservationIdToDelete = reservation.Id;
-    }
-    private void CancelDelete()
-    {
-        if (isOwner) reservationIdToDelete = null;
-    }
-
-    private async Task DeleteReservation(Reservation reservation)
-    {
-        if (!isOwner || !await EnsureCurrentAccountAsync("Owner")) return;
-        var deleted = await ReservationService.DeleteReservationAsync(reservation.Id);
-
-        if (!deleted)
-        {
-            staffMessage = "Could not find that request in the database.";
-            reservationIdToDelete = null;
-            return;
-        }
-
-        reservations.Remove(reservation);
-        reservationIdToDelete = null;
-        staffMessage = "Request permanently deleted.";
     }
 
     private Task AskReservationQuestionAsync() => AskAssistantAsync("How do I request a stay?");

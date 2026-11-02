@@ -1,72 +1,51 @@
-# Roven's Place Capstone Prototype
+# Roven's Place Resort System — Alpha
 
-A simplified Blazor Web App for the capstone project **Web-Based Resort Reservation and Management System with AI-Assisted Guest Inquiry for Roven's Place Resort**.
+This repository contains the alpha build of the **Web-Based Resort Reservation and Management System with AI-Assisted Guest Inquiry for Roven's Place Resort**. It is a web application for public resort information, reservation requests, staff reservation handling, and guest questions.
 
-## Open and run in Visual Studio
+## Technology and deployment
 
-Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web development** workload installed, then press F5.
+- ASP.NET Core and Blazor Server (.NET 10) provide the web application and interactive pages.
+- Entity Framework Core manages the database models and migrations.
+- Local development uses SQLite (`RovensPlace.db`).
+- The Render deployment uses Neon PostgreSQL when the `DATABASE_URL` environment variable is configured. Render builds from the GitHub `master` branch.
+- Google Gemini answers general resort and nearby-area questions. The API key is read by the server from `GEMINI_API_KEY` (or `Gemini:ApiKey`) and must never be committed to Git or sent to the browser.
 
-Or, from this folder, run:
+Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web development** workload and press F5, or run `dotnet run` from this directory. To create or update the local SQLite schema, run `dotnet ef database update`.
 
-```powershell
-dotnet run
-```
+## Current alpha features
 
-## How the prototype is organized
+### Public website and reservations
 
-- `Program.cs` configures and starts ASP.NET Core and Blazor Server interactivity.
-- `Components/Pages/Home.razor` contains the simple page markup and C# event handlers/state in one file.
-- `Models/` defines the database records; `Data/RovensPlaceDbContext.cs` maps them to SQLite tables.
-- `Services/ReservationService.cs` saves, loads, updates, archives, restores, and deletes reservation records.
-- `Migrations/` contains the Entity Framework Core database changes.
-- `wwwroot/app.css` contains the page styling; CSS is served by the app and does not need a separate compiler.
-- `wwwroot/images/` contains the resort photos supplied for the project.
+- Guests can browse resort information, accommodation options, and photos, and submit a reservation request without signing in.
+- Requests begin as **Pending** and are not confirmed until resort staff approves them.
+- Date-based room availability uses the numbered inventory for Single Fan Kubos, Twin Fan Kubos, and Air-Conditioned Rooms. Capacity checks can recommend multiple units when one unit cannot accommodate the guest group.
+- Availability checks account for overlapping pending and approved reservations and active room maintenance notices. Staff and the owner/admin can add or remove maintenance notices.
+- Tent camping and open cottages are not part of the numbered room inventory used for automated room assignments.
+- Staff can review requests, confirm a selected status, and archive or restore finalized requests. Reservation history is not permanently deleted from the reservation desk.
 
-## SQLite database
+### Accounts and permissions
 
-The app uses SQLite in the local file `RovensPlace.db` for local development. The local development database is separate from the Render deployment database. Render uses Neon PostgreSQL when `DATABASE_URL` is set; do not rely on a SQLite file in Render's ephemeral filesystem for persistent data. From this folder, apply the included SQLite migrations with:
+- The public guest website does not require an account. Authorized personnel sign in at `/auth/login`.
+- A new database receives an initial owner account with username `admin` and password `12345`. Change this default before sharing the site publicly; passwords are stored as hashes.
+- The owner/admin can change the owner sign-in, create and remove staff accounts, edit AI information, manage room maintenance, and review reservation requests.
+- Staff can review and update reservation requests and manage room maintenance. Staff cannot manage accounts or edit AI information.
 
-```powershell
-dotnet ef database update
-```
+### AI guest assistant
 
-The database file is excluded from Git. Each computer or deployment creates its own database when the migrations are applied. Do not use the current Render SQLite database as the permanent store for real reservations.
+- General resort and local-area questions are sent from the server to Gemini with the resort rules and current staff-managed AI information. The owner/admin can add, edit, and delete AI information from the staff desk; updates apply to new guest questions without a code change.
+- The assistant is instructed to answer in the guest's language, including Filipino/Tagalog and Taglish, stay within resort and nearby-area topics, and avoid collecting personal information.
+- Availability questions use a separate server-side, read-only lookup against the same room schedule used by reservations. The reply is built from the requested dates and aggregate room counts; Gemini receives none of these database values. The assistant has no database credentials or access to guest names, contact details, or reservation records. Availability replies do not submit, approve, or change reservations, and do not modify source code or database records.
+- When a guest provides one date, availability is checked for one night starting on that date. For a multi-night stay, the guest should provide check-in and check-out dates. If dates are missing or ambiguous, the assistant asks for clarification.
+- Availability answers are generated by the website's server and are not sent to Gemini. Other assistant questions do use Gemini, so do not enter personal or booking details. The free Gemini tier has usage limits and may use prompts to improve Google's products.
 
-## Neon PostgreSQL for Render
+## Database configuration
 
-The app supports Neon PostgreSQL for deployment while continuing to use SQLite for local development. Set the Neon pooled connection URI as the Render environment variable `DATABASE_URL`; keep it private and never commit it. When `DATABASE_URL` is present, the app uses the PostgreSQL EF provider and applies the provider-specific migrations in `Migrations/Postgres/`. Without it, the app keeps using the local SQLite connection and migrations.
+The local development database is separate from the Render database. The database file is excluded from Git. On Render, set `DATABASE_URL` to the private Neon pooled connection URI; the app applies the provider-specific migrations in `Migrations/Postgres/`. Without `DATABASE_URL`, the app uses the SQLite connection configured for local development. Do not rely on a SQLite file in Render's ephemeral filesystem for persistent reservations.
 
-The first Neon database startup creates the schema, catalog/AI sample rows, and the initial `admin` / `12345` owner account. Existing SQLite or Render reservation/account records are not copied automatically; export/import those separately if they need to be retained. Neon connection details should use the Singapore project and pooled endpoint for this Render-hosted app.
+Existing records are not copied automatically when changing databases. Any migration of real reservation or account data must be handled separately and securely. Never publish database connection strings, passwords, or API keys.
 
-## AI guest inquiry setup
+## Alpha status and remaining work
 
-The guest assistant uses Google's Gemini API and follows the resort-topic rules in `Services/GuestInquiryService.cs`. Current staff-approved question-and-answer details are stored in the active database (`AssistantKnowledgeEntries`) and included with each new inquiry. The guest assistant is instructed to answer in the same language as the guest, including Filipino/Tagalog and Taglish. The owner can add, edit, and delete those details from the **AI information** section of the staff desk; changes apply to the next guest question without a code edit. The API key must stay private and must not be committed to Git.
+This is an alpha build for review and evaluation, not a claim that every resort operation has been finalized. Before operational use, confirm current prices, room details, policies, directions, and contact information with the resort; verify the current deployed configuration and database; and complete end-to-end checks of guest requests, staff decisions, room availability, maintenance, accounts, and AI responses. Availability depends on the room inventory and reservation information stored in the active database, and it can change as requests arrive.
 
-For local development in PowerShell, set the key in the terminal before starting the app:
-
-```powershell
-$env:GEMINI_API_KEY = "your-key"
-dotnet run
-```
-
-For the Render website, open the web service's **Environment** page, add `GEMINI_API_KEY` with the API key as its value, then save and deploy. The app reads the key from the environment; it is never sent to the browser.
-
-The free Gemini API tier has usage limits, and Google may use prompts sent through that tier to improve its products. The assistant therefore tells users not to enter personal or booking details. Use fictional information during evaluations.
-
-## Reservation desk features and limits
-
-### Sign-in and roles
-
-The guest website remains public. Authorized personnel sign in at `/auth/login`. On a new database, the app creates the initial owner/admin account `admin` with password `12345`. Change this immediately from the **Account settings** panel in the owner desk, especially before sharing the public website. The app stores a password hash, not the password itself.
-
-Only the owner/admin can change the admin login or register staff accounts. Staff accounts require a username and password of at least 8 characters. Owner/admin can manage reservation records, permanently delete a reservation, and add, edit, or delete AI information. Staff can review requests, update reservation status, and archive or restore requests. Guests can use the public site without an account. Changing the admin login invalidates existing sessions and requires signing in again.
-
-Accounts are stored in the app database. The Render deployment uses Neon PostgreSQL when `DATABASE_URL` is configured; local development continues to use SQLite. Do not treat the demo `admin` / `12345` credential as safe for long-term public use, and change the initial password before sharing the site publicly.
-
-Reservation requests are saved with a **Pending** status. Archived requests remain in the database. The current approval check is not yet unit-specific: assigning a particular room or kubo and checking date conflicts against individual units remain to be implemented. Rates, capacities, and policies also require confirmation from the resort.
-
-Build and run the front end through the same .NET/Visual Studio toolchain. The Razor page uses C# event handlers; there is no project-authored JavaScript front end or JavaScript build step. Blazor loads its own runtime script to handle browser/server interactivity.
-
-## Prototype-only functions and limits
-
-The site includes sample availability and an AI guest assistant that requires a Gemini API key. Authentication now protects staff-only actions, but persistent hosting storage, unit-level availability, occupancy, rates, amenities, policies, booking rules, and payment handling still need to be confirmed and implemented before operational use.
+See `ASSET-SOURCES.md` for notes on supplied resort photographs and other website assets.

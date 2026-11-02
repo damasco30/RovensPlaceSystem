@@ -853,7 +853,7 @@
         await ReservationService.AddReservationAsync(databaseReservation);
 
         reservations.Add(new Reservation(guestName.Trim(), guestContact.Trim(), guestCount, stay.Id, stay.Name, checkIn, checkOut, "Pending"));
-        formMessage = "Your reservation request was submitted successfully and is pending staff review. It is not confirmed yet.";
+        formMessage = "Your reservation request was submitted successfully. Reservation requests are reviewed by resort staff and are not confirmed until approved.";
         guestName = ""; guestContact = ""; showReservationForm = false;
     }
 

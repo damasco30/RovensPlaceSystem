@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace RovensPlaceSystem.Services
 {
-    public class ReservationService
+    public class ReservationService : IGuestAvailabilityLookup
     {
         private readonly RovensPlaceDbContext _database;
 
@@ -103,6 +103,29 @@ namespace RovensPlaceSystem.Services
             }
 
             return units.Where(unit => !blockedUnitIds.Contains(unit.Id)).ToList();
+        }
+
+        public async Task<IReadOnlyList<GuestAvailabilityCount>> GetAvailabilityAsync(
+            DateOnly checkIn,
+            DateOnly checkOut,
+            CancellationToken cancellationToken = default)
+        {
+            if (checkOut <= checkIn)
+                return [];
+
+            var units = await GetBookableUnitsAsync(cancellationToken);
+            var results = new List<GuestAvailabilityCount>();
+            foreach (var typeGroup in units.GroupBy(unit => new { unit.AccommodationTypeId, unit.AccommodationType.Name }))
+            {
+                var available = await GetAvailableUnitsAsync(
+                    typeGroup.Key.AccommodationTypeId,
+                    checkIn,
+                    checkOut,
+                    cancellationToken: cancellationToken);
+                results.Add(new GuestAvailabilityCount(typeGroup.Key.Name, available.Count, typeGroup.Count()));
+            }
+
+            return results;
         }
 
         public async Task<List<string>?> TryAddReservationWithUnitsAsync(

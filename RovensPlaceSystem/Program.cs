@@ -35,6 +35,8 @@ builder.Services.AddDbContext<RovensPlaceDbContext>(options =>
 if (usesPostgres)
     builder.Services.AddDbContext<RovensPlacePostgresMigrationsDbContext>(options => options.UseNpgsql(databaseConnection));
 builder.Services.AddScoped<ReservationService>();
+builder.Services.AddScoped<IGuestAvailabilityLookup>(serviceProvider =>
+    serviceProvider.GetRequiredService<ReservationService>());
 builder.Services.AddScoped<AssistantKnowledgeService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<IPasswordHasher<ResortAccount>, PasswordHasher<ResortAccount>>();

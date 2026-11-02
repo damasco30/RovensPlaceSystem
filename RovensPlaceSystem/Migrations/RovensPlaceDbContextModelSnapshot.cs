@@ -125,7 +125,7 @@ namespace RovensPlaceSystem.Migrations
                             MaximumGuests = 6,
                             MinimumGuests = 1,
                             RoomCount = 1,
-                            UnitCode = "SK-01"
+                            UnitCode = "SFK-01"
                         },
                         new
                         {
@@ -135,7 +135,7 @@ namespace RovensPlaceSystem.Migrations
                             MaximumGuests = 6,
                             MinimumGuests = 1,
                             RoomCount = 1,
-                            UnitCode = "SK-02"
+                            UnitCode = "SFK-02"
                         },
                         new
                         {
@@ -145,7 +145,7 @@ namespace RovensPlaceSystem.Migrations
                             MaximumGuests = 6,
                             MinimumGuests = 1,
                             RoomCount = 1,
-                            UnitCode = "SK-03"
+                            UnitCode = "SFK-03"
                         },
                         new
                         {
@@ -155,7 +155,7 @@ namespace RovensPlaceSystem.Migrations
                             MaximumGuests = 6,
                             MinimumGuests = 1,
                             RoomCount = 1,
-                            UnitCode = "SK-04"
+                            UnitCode = "SFK-04"
                         },
                         new
                         {
@@ -165,33 +165,35 @@ namespace RovensPlaceSystem.Migrations
                             MaximumGuests = 6,
                             MinimumGuests = 1,
                             RoomCount = 1,
-                            UnitCode = "SK-05"
+                            UnitCode = "SFK-05"
                         },
                         new
                         {
                             Id = 6,
                             AccommodationTypeId = 2,
                             IsActive = true,
-                            MaximumGuests = 12,
-                            MinimumGuests = 8,
-                            RoomCount = 2,
-                            UnitCode = "TK1A-1B"
+                            MaximumGuests = 6,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "TFK-01 A"
                         },
                         new
                         {
                             Id = 7,
                             AccommodationTypeId = 2,
                             IsActive = true,
-                            MaximumGuests = 12,
-                            MinimumGuests = 8,
-                            RoomCount = 2,
-                            UnitCode = "TK2A-2B"
+                            MaximumGuests = 6,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "TFK-01 B"
                         },
                         new
                         {
                             Id = 8,
                             AccommodationTypeId = 3,
                             IsActive = true,
+                            MaximumGuests = 10,
+                            MinimumGuests = 1,
                             RoomCount = 1,
                             UnitCode = "AC-01"
                         },
@@ -200,8 +202,70 @@ namespace RovensPlaceSystem.Migrations
                             Id = 9,
                             AccommodationTypeId = 3,
                             IsActive = true,
+                            MaximumGuests = 10,
+                            MinimumGuests = 1,
                             RoomCount = 1,
                             UnitCode = "AC-02"
+                        },
+                        new
+                        {
+                            Id = 10,
+                            AccommodationTypeId = 2,
+                            IsActive = true,
+                            MaximumGuests = 6,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "TFK-02 A"
+                        },
+                        new
+                        {
+                            Id = 11,
+                            AccommodationTypeId = 2,
+                            IsActive = true,
+                            MaximumGuests = 6,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "TFK-02 B"
+                        },
+                        new
+                        {
+                            Id = 12,
+                            AccommodationTypeId = 3,
+                            IsActive = true,
+                            MaximumGuests = 10,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "AC-03"
+                        },
+                        new
+                        {
+                            Id = 13,
+                            AccommodationTypeId = 3,
+                            IsActive = true,
+                            MaximumGuests = 10,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "AC-04"
+                        },
+                        new
+                        {
+                            Id = 14,
+                            AccommodationTypeId = 3,
+                            IsActive = true,
+                            MaximumGuests = 10,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "AC-05"
+                        },
+                        new
+                        {
+                            Id = 15,
+                            AccommodationTypeId = 3,
+                            IsActive = true,
+                            MaximumGuests = 10,
+                            MinimumGuests = 1,
+                            RoomCount = 1,
+                            UnitCode = "AC-06"
                         });
                 });
 
@@ -438,6 +502,21 @@ namespace RovensPlaceSystem.Migrations
                     b.ToTable("Reservations", (string)null);
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.ReservationUnitAssignment", b =>
+                {
+                    b.Property<int>("ReservationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AccommodationUnitId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ReservationId", "AccommodationUnitId");
+
+                    b.HasIndex("AccommodationUnitId");
+
+                    b.ToTable("ReservationUnitAssignments", (string)null);
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.ResortAccount", b =>
                 {
                     b.Property<int>("Id")
@@ -515,6 +594,39 @@ namespace RovensPlaceSystem.Migrations
                     b.ToTable("ResortClosures", (string)null);
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.UnitMaintenance", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("AccommodationUnitId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Notice")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AccommodationUnitId", "StartDate", "EndDate", "IsActive");
+
+                    b.ToTable("UnitMaintenances", (string)null);
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.AccommodationUnit", b =>
                 {
                     b.HasOne("RovensPlaceSystem.Models.AccommodationType", "AccommodationType")
@@ -555,11 +667,46 @@ namespace RovensPlaceSystem.Migrations
                     b.Navigation("AccommodationUnit");
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.ReservationUnitAssignment", b =>
+                {
+                    b.HasOne("RovensPlaceSystem.Models.AccommodationUnit", "AccommodationUnit")
+                        .WithMany()
+                        .HasForeignKey("AccommodationUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("RovensPlaceSystem.Models.Reservation", "Reservation")
+                        .WithMany("UnitAssignments")
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("AccommodationUnit");
+
+                    b.Navigation("Reservation");
+                });
+
+            modelBuilder.Entity("RovensPlaceSystem.Models.UnitMaintenance", b =>
+                {
+                    b.HasOne("RovensPlaceSystem.Models.AccommodationUnit", "AccommodationUnit")
+                        .WithMany()
+                        .HasForeignKey("AccommodationUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("AccommodationUnit");
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.AccommodationType", b =>
                 {
                     b.Navigation("PriceRules");
 
                     b.Navigation("Units");
+                });
+
+            modelBuilder.Entity("RovensPlaceSystem.Models.Reservation", b =>
+                {
+                    b.Navigation("UnitAssignments");
                 });
 #pragma warning restore 612, 618
         }

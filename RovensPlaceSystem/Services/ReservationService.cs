@@ -1,5 +1,6 @@
 ﻿using RovensPlaceSystem.Data;
 using RovensPlaceSystem.Models;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace RovensPlaceSystem.Services
@@ -18,17 +19,187 @@ namespace RovensPlaceSystem.Services
             _database.Reservations.Add(reservation);
             await _database.SaveChangesAsync();
         }
+
+        public async Task<List<AccommodationUnit>> GetBookableUnitsAsync(CancellationToken cancellationToken = default)
+        {
+            return await _database.AccommodationUnits.AsNoTracking()
+                .Include(unit => unit.AccommodationType)
+                .Where(unit => unit.IsActive && (unit.AccommodationTypeId == 1 || unit.AccommodationTypeId == 2 || unit.AccommodationTypeId == 3))
+                .OrderBy(unit => unit.AccommodationTypeId)
+                .ThenBy(unit => unit.UnitCode)
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task<List<UnitMaintenance>> GetActiveMaintenanceAsync(CancellationToken cancellationToken = default)
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            return await _database.UnitMaintenances.AsNoTracking()
+                .Include(item => item.AccommodationUnit)
+                .Where(item => item.IsActive && item.EndDate >= today)
+                .OrderBy(item => item.StartDate)
+                .ThenBy(item => item.AccommodationUnit.UnitCode)
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task<List<AccommodationUnit>> GetAvailableUnitsAsync(
+            int accommodationTypeId,
+            DateOnly checkIn,
+            DateOnly checkOut,
+            int? excludedReservationId = null,
+            CancellationToken cancellationToken = default)
+        {
+            if (checkOut <= checkIn || accommodationTypeId is not (1 or 2 or 3))
+                return [];
+
+            var units = await _database.AccommodationUnits.AsNoTracking()
+                .Where(unit => unit.AccommodationTypeId == accommodationTypeId && unit.IsActive)
+                .OrderBy(unit => unit.UnitCode)
+                .ToListAsync(cancellationToken);
+            if (units.Count == 0)
+                return [];
+
+            var activeReservations = await _database.Reservations.AsNoTracking()
+                .Where(reservation => reservation.AccommodationTypeId == accommodationTypeId &&
+                    (reservation.Status == "Pending" || reservation.Status == "Approved") &&
+                    reservation.CheckInDate < checkOut && reservation.CheckOutDate > checkIn &&
+                    (!excludedReservationId.HasValue || reservation.Id != excludedReservationId.Value))
+                .Include(reservation => reservation.UnitAssignments)
+                .ToListAsync(cancellationToken);
+            var maintenance = await _database.UnitMaintenances.AsNoTracking()
+                .Where(item => item.IsActive && item.AccommodationUnit.AccommodationTypeId == accommodationTypeId &&
+                    item.StartDate < checkOut && item.EndDate > checkIn)
+                .ToListAsync(cancellationToken);
+
+            var blockedUnitIds = maintenance.Select(item => item.AccommodationUnitId).ToHashSet();
+            foreach (var reservation in activeReservations)
+            {
+                if (reservation.AccommodationUnitId.HasValue)
+                    blockedUnitIds.Add(reservation.AccommodationUnitId.Value);
+                foreach (var assignment in reservation.UnitAssignments)
+                    blockedUnitIds.Add(assignment.AccommodationUnitId);
+            }
+
+            // Older requests were saved before room assignment existed. Reserve the lowest-numbered
+            // available units for those requests conservatively until they are finalized.
+            foreach (var legacyRequest in activeReservations
+                .Where(reservation => !reservation.AccommodationUnitId.HasValue && reservation.UnitAssignments.Count == 0)
+                .OrderBy(reservation => reservation.CheckInDate)
+                .ThenBy(reservation => reservation.Id))
+            {
+                var candidates = units.Where(unit => !blockedUnitIds.Contains(unit.Id) &&
+                    !maintenance.Any(item => item.AccommodationUnitId == unit.Id &&
+                        item.StartDate < legacyRequest.CheckOutDate && item.EndDate > legacyRequest.CheckInDate)).ToList();
+                var coveredGuests = 0;
+                foreach (var unit in candidates)
+                {
+                    blockedUnitIds.Add(unit.Id);
+                    coveredGuests += unit.MaximumGuests ?? legacyRequest.GuestCount;
+                    if (coveredGuests >= legacyRequest.GuestCount)
+                        break;
+                }
+                if (coveredGuests < legacyRequest.GuestCount)
+                    foreach (var unit in candidates)
+                        blockedUnitIds.Add(unit.Id);
+            }
+
+            return units.Where(unit => !blockedUnitIds.Contains(unit.Id)).ToList();
+        }
+
+        public async Task<List<string>?> TryAddReservationWithUnitsAsync(
+            Reservation reservation,
+            int unitsNeeded,
+            CancellationToken cancellationToken = default)
+        {
+            if (unitsNeeded < 1 || reservation.AccommodationTypeId is not (1 or 2 or 3))
+                return null;
+
+            await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
+            var availableUnits = await GetAvailableUnitsAsync(
+                reservation.AccommodationTypeId,
+                reservation.CheckInDate,
+                reservation.CheckOutDate,
+                cancellationToken: cancellationToken);
+            var assignedUnits = availableUnits.Take(unitsNeeded).ToList();
+            if (assignedUnits.Count != unitsNeeded ||
+                assignedUnits.Sum(unit => unit.MaximumGuests ?? 0) < reservation.GuestCount)
+            {
+                await transaction.RollbackAsync(cancellationToken);
+                return null;
+            }
+
+            reservation.AccommodationUnitId = assignedUnits[0].Id;
+            foreach (var unit in assignedUnits)
+                reservation.UnitAssignments.Add(new ReservationUnitAssignment { AccommodationUnitId = unit.Id });
+            _database.Reservations.Add(reservation);
+            await _database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
+            return assignedUnits.Select(unit => unit.UnitCode).ToList();
+        }
+
+        public async Task<List<AccommodationUnit>> GetRoomInventoryAsync(CancellationToken cancellationToken = default) =>
+            await GetBookableUnitsAsync(cancellationToken);
+
+        public async Task<string?> AddMaintenanceAsync(UnitMaintenance maintenance, CancellationToken cancellationToken = default)
+        {
+            if (maintenance.EndDate <= maintenance.StartDate)
+                return "Choose an end date after the start date.";
+
+            var unit = await _database.AccommodationUnits.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == maintenance.AccommodationUnitId && item.IsActive &&
+                    (item.AccommodationTypeId == 1 || item.AccommodationTypeId == 2 || item.AccommodationTypeId == 3), cancellationToken);
+            if (unit is null)
+                return "Choose an active guest room.";
+
+            var overlapsAssignedReservation = await _database.Reservations.AnyAsync(reservation =>
+                (reservation.Status == "Pending" || reservation.Status == "Approved") &&
+                reservation.CheckInDate < maintenance.EndDate && reservation.CheckOutDate > maintenance.StartDate &&
+                (reservation.AccommodationUnitId == unit.Id ||
+                    reservation.UnitAssignments.Any(assignment => assignment.AccommodationUnitId == unit.Id)), cancellationToken);
+            if (overlapsAssignedReservation)
+                return "This room has a pending or approved request during those dates. Resolve or adjust that request before scheduling maintenance.";
+
+            var overlapsUnassignedReservation = await _database.Reservations.AnyAsync(reservation =>
+                reservation.AccommodationTypeId == unit.AccommodationTypeId &&
+                (reservation.Status == "Pending" || reservation.Status == "Approved") &&
+                reservation.AccommodationUnitId == null && !reservation.UnitAssignments.Any() &&
+                reservation.CheckInDate < maintenance.EndDate && reservation.CheckOutDate > maintenance.StartDate, cancellationToken);
+            if (overlapsUnassignedReservation)
+                return "There is an older request without a room assignment during those dates. Review it before scheduling maintenance.";
+
+            maintenance.Notice = (maintenance.Notice ?? "").Trim();
+            if (maintenance.Notice.Length > 300)
+                return "Keep the maintenance note to 300 characters or fewer.";
+
+            _database.UnitMaintenances.Add(maintenance);
+            await _database.SaveChangesAsync(cancellationToken);
+            return null;
+        }
+
+        public async Task<bool> SetMaintenanceActiveAsync(int maintenanceId, bool isActive, CancellationToken cancellationToken = default)
+        {
+            var maintenance = await _database.UnitMaintenances.FindAsync([maintenanceId], cancellationToken);
+            if (maintenance is null)
+                return false;
+            maintenance.IsActive = isActive;
+            await _database.SaveChangesAsync(cancellationToken);
+            return true;
+        }
         public async Task<List<Reservation>> GetReservationsAsync(bool archivedOnly = false)
         {
             return await _database.Reservations
                 .Where(reservation => reservation.IsArchived == archivedOnly)
                 .Include(reservation => reservation.AccommodationType)
+                .Include(reservation => reservation.AccommodationUnit)
+                .Include(reservation => reservation.UnitAssignments)
+                    .ThenInclude(assignment => assignment.AccommodationUnit)
                 .OrderByDescending(reservation => reservation.CreatedAtUtc)
                 .ToListAsync();
         }
         public async Task<bool> UpdateReservationStatusAsync(int reservationId, string newStatus)
         {
-            var reservation = await _database.Reservations.FindAsync(reservationId);
+            var reservation = await _database.Reservations
+                .Include(item => item.UnitAssignments)
+                .SingleOrDefaultAsync(item => item.Id == reservationId);
 
             if (reservation is null)
             {
@@ -38,6 +209,55 @@ namespace RovensPlaceSystem.Services
             if (reservation.IsArchived)
             {
                 return false;
+            }
+
+            if (newStatus == "Approved")
+            {
+                var assignedIds = reservation.UnitAssignments.Select(item => item.AccommodationUnitId).ToHashSet();
+                if (reservation.AccommodationUnitId.HasValue)
+                    assignedIds.Add(reservation.AccommodationUnitId.Value);
+
+                var availableUnits = await GetAvailableUnitsAsync(
+                    reservation.AccommodationTypeId,
+                    reservation.CheckInDate,
+                    reservation.CheckOutDate,
+                    reservation.Id);
+                List<AccommodationUnit> chosenUnits;
+                if (assignedIds.Count == 0)
+                {
+                    var capacity = 0;
+                    chosenUnits = [];
+                    foreach (var unit in availableUnits)
+                    {
+                        chosenUnits.Add(unit);
+                        capacity += unit.MaximumGuests ?? reservation.GuestCount;
+                        if (capacity >= reservation.GuestCount)
+                            break;
+                    }
+                    if (capacity < reservation.GuestCount)
+                        return false;
+                }
+                else
+                {
+                    chosenUnits = availableUnits.Where(unit => assignedIds.Contains(unit.Id)).ToList();
+                    if (chosenUnits.Count != assignedIds.Count ||
+                        chosenUnits.Sum(unit => unit.MaximumGuests ?? reservation.GuestCount) < reservation.GuestCount)
+                        return false;
+                }
+
+                reservation.AccommodationUnitId = chosenUnits[0].Id;
+                var chosenIds = chosenUnits.Select(unit => unit.Id).ToHashSet();
+                foreach (var assignment in reservation.UnitAssignments.Where(item => !chosenIds.Contains(item.AccommodationUnitId)).ToList())
+                    reservation.UnitAssignments.Remove(assignment);
+                foreach (var unit in chosenUnits)
+                {
+                    if (!reservation.UnitAssignments.Any(item => item.AccommodationUnitId == unit.Id))
+                        reservation.UnitAssignments.Add(new ReservationUnitAssignment
+                        {
+                            ReservationId = reservation.Id,
+                            AccommodationUnitId = unit.Id
+                        });
+                }
             }
 
             reservation.Status = newStatus;

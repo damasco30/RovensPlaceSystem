@@ -5,12 +5,20 @@ using RovensPlaceSystem.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using RovensPlaceSystem.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (builder.Environment.IsDevelopment())
+{
+    var developmentKeyDirectory = Path.Combine(builder.Environment.ContentRootPath, ".dev-data-protection");
+    Directory.CreateDirectory(developmentKeyDirectory);
+    builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(developmentKeyDirectory));
+}
 
 var postgresUrl = builder.Configuration["DATABASE_URL"];
 var usesPostgres = !string.IsNullOrWhiteSpace(postgresUrl);
@@ -35,7 +43,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     {
         options.Cookie.Name = "RovensPlace.Auth";
         options.Cookie.HttpOnly = true;
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+        // The local preview is opened over HTTP through the machine's LAN IP.
+        // Secure cookies are required in production HTTPS, but browsers won't
+        // send them over that local HTTP address.
+        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+            ? CookieSecurePolicy.SameAsRequest
+            : CookieSecurePolicy.Always;
         options.Cookie.SameSite = SameSiteMode.Lax;
         options.ExpireTimeSpan = TimeSpan.FromHours(8);
         options.SlidingExpiration = true;
@@ -113,11 +126,11 @@ app.MapGet("/auth/login", (HttpContext context, IAntiforgery antiforgery) =>
     var updatedMarkup = context.Request.Query.ContainsKey("updated")
         ? "<p class=\"notice\" role=\"status\">Admin login updated. Sign in with the new credentials.</p>"
         : "";
-    var html = $"""
+    var html = $$"""
         <!doctype html>
         <html lang="en">
         <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Staff sign-in · Roven's Place</title><link rel="stylesheet" href="/app.css"></head>
-        <body><main class="auth-page"><a class="auth-home" href="/">← Return to Roven's Place</a><section class="form-card login-card"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Sign in</h1><p>Staff accounts are created by the owner/admin.</p>{updatedMarkup}{errorMarkup}<form method="post" action="/auth/login"><input type="hidden" name="__RequestVerificationToken" value="{requestToken}"><label>Username<input name="username" autocomplete="username" required maxlength="100"></label><label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="200"></label><button class="primary-button" type="submit">Sign in</button></form></section></main></body>
+        <body><main class="auth-page"><a class="auth-home" href="/">← Return to Roven's Place</a><section class="form-card login-card"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Sign in</h1><p>Staff accounts are created by the owner/admin.</p>{{updatedMarkup}}{{errorMarkup}}<form method="post" action="/auth/login"><input type="hidden" name="__RequestVerificationToken" value="{{requestToken}}"><label>Username<input name="username" autocomplete="username" required maxlength="100"></label><label>Password<div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button class="password-toggle" type="button" aria-label="Show password" aria-pressed="false" onclick="toggleLoginPassword()">Show</button></div></label><button class="primary-button" type="submit">Sign in</button></form></section></main><script>function toggleLoginPassword(){const input=document.getElementById('login-password');const button=document.querySelector('.password-toggle');const reveal=input.type==='password';input.type=reveal?'text':'password';button.textContent=reveal?'Hide':'Show';button.setAttribute('aria-label',reveal?'Hide password':'Show password');button.setAttribute('aria-pressed',String(reveal));}</script></body>
         </html>
         """;
     return Results.Content(html, "text/html; charset=utf-8");

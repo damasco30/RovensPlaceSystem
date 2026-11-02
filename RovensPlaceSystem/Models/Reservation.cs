@@ -14,6 +14,7 @@ public class Reservation
     // A pending request has no assigned unit; staff assign one when they reserve/confirm it.
     public int? AccommodationUnitId { get; set; }
     public AccommodationUnit? AccommodationUnit { get; set; }
+    public List<ReservationUnitAssignment> UnitAssignments { get; set; } = [];
     public string Status { get; set; } = "Pending";
     public bool IsArchived { get; set; }
     public string? SpecialRequests { get; set; }

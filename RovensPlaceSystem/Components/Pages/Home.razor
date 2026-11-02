@@ -26,7 +26,7 @@
         @if (isStaffUser)
         {
             <button class="@(currentPage == "staff" ? "selected" : "")" @onclick="GoStaff">@(isOwner ? "Owner desk" : "Staff desk")</button>
-            <a class="nav-signout" href="/auth/logout">Sign out</a>
+            <button class="nav-signout" type="button" @onclick="SignOut">Sign out</button>
         }
         else
         {
@@ -97,12 +97,33 @@
                             <h3>@stay.Name</h3>
                             <p>@stay.Description</p>
                             <p class="rate-text"><strong>Rate:</strong> @stay.RateSummary</p>
-                            <p class="status-text">@(IsAvailable(stay.Id) ? "Request these dates; staff will confirm availability." : "This stay may be unavailable for these dates. Contact staff about other options.")</p>
-                            <button class="secondary-button" @onclick="() => StartReservation(stay.Id)">Request this stay</button>
+                            <p class="status-text">Availability and room capacity are checked for your selected dates.</p>
+                            <button class="secondary-button" @onclick="() => StartReservationAsync(stay.Id)">Request this stay</button>
                         </div>
                     </article>
                 }
             </div>
+
+            @if (showCapacityNotice)
+            {
+                <div class="modal-backdrop">
+                    <section class="capacity-dialog" role="dialog" aria-modal="true" aria-labelledby="capacity-dialog-title">
+                        <h2 id="capacity-dialog-title">Room capacity</h2>
+                        @if (!string.IsNullOrWhiteSpace(capacityNoticeMessage))
+                        {
+                            <p class="error" role="alert">@capacityNoticeMessage</p>
+                        }
+                        <p>This room has reached its capacity for your request. Choose another room, select two of this room type if available, or <a href="#resort-contacts" @onclick="GoResort" @onclick:preventDefault="true">view resort contacts</a> for more details.</p>
+                        <div class="button-row">
+                            @if (canRequestTwoUnits)
+                            {
+                                <button class="primary-button" @onclick="ContinueWithTwoUnits">Request two rooms</button>
+                            }
+                            <button class="secondary-button" @onclick="DismissCapacityNotice">Choose another room</button>
+                        </div>
+                    </section>
+                </div>
+            }
 
             @if (showReservationForm)
             {
@@ -112,7 +133,11 @@
                     <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                         <label>Full name<input @bind="guestName" required maxlength="80" /></label>
                         <label>Phone or Messenger<input @bind="guestContact" required maxlength="80" /></label>
-                        <label>Accommodation<select @bind="selectedStayId" required><option value="">Choose an accommodation</option>@foreach (var stay in AccommodationCatalog.Stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
+                        <label>Accommodation<select value="@selectedStayId" disabled required><option value="">Choose an accommodation</option>@foreach (var stay in AccommodationCatalog.Stays){<option value="@stay.Id">@stay.Name</option>}</select></label>
+                        @if (reservationUnitsNeeded > 1)
+                        {
+                            <p class="notice">This request includes @reservationUnitsNeeded rooms to fit your group.</p>
+                        }
                         <div class="button-row"><button class="primary-button" type="submit">Send reservation request</button><button class="secondary-button" type="button" @onclick="CancelReservation">Cancel</button></div>
                     </form>
                 </section>
@@ -127,6 +152,12 @@
     {
         <section class="page-heading"><p class="eyebrow">ROVEN'S PLACE RESORT</p><h1>Resort information</h1><p>Explore accommodations, rates, facilities, and ways to contact the resort. Please confirm current details with staff before your visit.</p></section>
         <section class="content-section">
+            <div class="contact-card" id="resort-contacts">
+                <h2>Need a confirmed answer?</h2>
+                <p>Call or text the resort: <a href="tel:09279957606">0927 995 7606</a> or <a href="tel:09061078860">0906 107 8860</a>.</p>
+                <p>You can also message the official <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Cabongaoan Beach - Roven's Place</a> Facebook page.</p>
+                <p class="prototype-note">For the latest rates, availability, and policies, please contact the resort directly.</p>
+            </div>
             <h2 class="subheading">Accommodation and rates</h2>
             <div class="stay-grid">
                 @foreach (var stay in AccommodationCatalog.Stays)
@@ -135,12 +166,6 @@
                 }
             </div>
             <p class="prototype-note">Rates may vary by guest count, date, or accommodation. Contact the resort to confirm the total for your stay.</p>
-            <div class="contact-card">
-                <h2>Need a confirmed answer?</h2>
-                <p>Call or text the resort: <a href="tel:09279957606">0927 995 7606</a> or <a href="tel:09061078860">0906 107 8860</a>.</p>
-                <p>You can also message the official <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Cabongaoan Beach - Roven's Place</a> Facebook page.</p>
-                <p class="prototype-note">For the latest rates, availability, and policies, please contact the resort directly.</p>
-            </div>
             <h2 class="subheading">Cottages and beach area</h2>
             <div class="photo-grid">
                 @foreach (var photo in cottagePhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
@@ -193,7 +218,7 @@
                         <tr>
                             <td>@reservation.GuestName<br /><small>@reservation.Contact</small></td>
                             <td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td>
-                            <td>@reservation.StayName</td>
+                            <td>@reservation.StayName@if (!string.IsNullOrWhiteSpace(reservation.AssignedUnitCodes)){<br /><small>Assigned: @reservation.AssignedUnitCodes</small>}</td>
                             <td>@reservation.GuestCount</td>
                             <td><select value="@SelectedReservationStatus(reservation)" disabled="@showArchivedReservations" @onchange="e => SelectReservationStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option>Completed</option></select></td>
                             <td>
@@ -220,10 +245,53 @@
             }
             @if (!string.IsNullOrWhiteSpace(staffMessage)){<p class="notice">@staffMessage</p>}
 
+            <button class="secondary-button maintenance-toggle" aria-expanded="@showMaintenanceSettings" aria-controls="room-maintenance-settings" @onclick="ToggleMaintenanceSettings">
+                @(showMaintenanceSettings ? "Hide room maintenance settings −" : "Room maintenance settings +")
+            </button>
+            @if (showMaintenanceSettings)
+            {
+            <section id="room-maintenance-settings" class="ai-knowledge-section account-settings-section maintenance-section">
+                <div class="section-title"><div><p class="eyebrow">ROOM AVAILABILITY</p><h2>Room maintenance</h2></div></div>
+                <p>Mark a room unavailable for a date range. Requests overlapping maintenance dates will skip that room.</p>
+                <form class="knowledge-form maintenance-form" @onsubmit="AddMaintenanceAsync" @onsubmit:preventDefault="true">
+                    <label>Room<select @bind="maintenanceUnitId" required><option value="0">Choose a room</option>@foreach (var unit in roomInventory){<option value="@unit.Id">@unit.UnitCode · @unit.AccommodationType.Name</option>}</select></label>
+                    <label>Unavailable from<input type="date" value="@maintenanceStartValue" @onchange="UpdateMaintenanceStart" required /></label>
+                    <label>Available again on<input type="date" value="@maintenanceEndValue" @onchange="UpdateMaintenanceEnd" required /></label>
+                    <label>Note (optional)<input @bind="maintenanceNotice" maxlength="300" placeholder="Under maintenance" /></label>
+                    <button class="primary-button" type="submit" disabled="@isSavingMaintenance">@(isSavingMaintenance ? "Saving…" : "Add maintenance notice")</button>
+                </form>
+                @if (!string.IsNullOrWhiteSpace(maintenanceMessage))
+                {
+                    <p class="@(maintenanceMessageIsError ? "error" : "notice")" role="status">@maintenanceMessage</p>
+                }
+                @if (unitMaintenances.Count == 0)
+                {
+                    <p class="empty-message">There are no active room maintenance notices.</p>
+                }
+                else
+                {
+                    <div class="maintenance-list">
+                        @foreach (var item in unitMaintenances)
+                        {
+                            <article class="maintenance-item">
+                                <div><strong>@item.AccommodationUnit.UnitCode</strong><span>Unavailable: @item.StartDate.ToString("MMM d, yyyy")</span><span>Available again: @item.EndDate.ToString("MMM d, yyyy")</span><small>@item.Notice</small></div>
+                                <button class="secondary-button" @onclick="() => CancelMaintenanceAsync(item.Id)">Remove notice</button>
+                            </article>
+                        }
+                    </div>
+                }
+            </section>
+            }
+
             @if (isOwner)
             {
-            <section class="ai-knowledge-section account-settings-section">
-                <div class="section-title"><div><p class="eyebrow">OWNER / ADMIN SETTINGS</p><h2>Account settings</h2></div></div>
+            <button class="secondary-button settings-toggle" aria-expanded="@showAdministrationSettings" aria-controls="administration-account-settings" @onclick="ToggleAdministrationSettings">
+                @(showAdministrationSettings ? "Hide Administration Account Settings −" : "Administration Account Settings +")
+            </button>
+            @if (showAdministrationSettings)
+            {
+            <section id="administration-account-settings" class="ai-knowledge-section account-settings-section administration-settings">
+                <div class="section-title"><div><p class="eyebrow">OWNER / ADMIN SETTINGS</p><h2>Administration Account Settings</h2></div></div>
                 <p>Update the admin sign-in or create individual staff accounts. Staff accounts can review reservations but cannot manage accounts or AI information.</p>
                 <div class="account-settings-grid">
                     <form class="knowledge-form" @onsubmit="UpdateOwnerCredentialsAsync" @onsubmit:preventDefault="true">
@@ -233,47 +301,61 @@
                         <label>New password<input @bind="newOwnerPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
                         <button class="primary-button" type="submit" disabled="@isAccountSaving">Save admin login</button>
                     </form>
-                    <form class="knowledge-form" @onsubmit="CreateStaffAccountAsync" @onsubmit:preventDefault="true">
-                        <h3>Register a staff account</h3>
-                        <label>Staff username<input @bind="newStaffUsername" autocomplete="off" required minlength="3" maxlength="100" /></label>
-                        <label>Temporary password<input @bind="newStaffPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
-                        <small>Give the staff member their login privately. They should use a unique password.</small>
-                        <button class="primary-button" type="submit" disabled="@isAccountSaving">Create staff account</button>
-                    </form>
                 </div>
                 @if (!string.IsNullOrWhiteSpace(accountMessage))
                 {
                     <p class="@(accountMessageIsError ? "error" : "notice")" role="status">@accountMessage</p>
                 }
-                <h3>Registered staff accounts</h3>
-                <p class="account-removal-note">Removing an account deletes its login. If that staff member is signed in, the next desk action will require them to sign in again.</p>
-                @if (staffAccounts.Count == 0)
+                <button class="secondary-button settings-toggle" aria-expanded="@showStaffAccountSettings" aria-controls="staff-account-settings" @onclick="ToggleStaffAccountSettings">
+                    @(showStaffAccountSettings ? "Hide staff account settings −" : "Register a staff account +")
+                </button>
+                @if (showStaffAccountSettings)
                 {
-                    <p class="empty-message">No staff accounts have been registered yet.</p>
-                }
-                else
-                {
-                    <ul class="staff-account-list">
-                        @foreach (var account in staffAccounts)
+                    <div id="staff-account-settings" class="staff-account-settings">
+                        <form class="knowledge-form" @onsubmit="CreateStaffAccountAsync" @onsubmit:preventDefault="true">
+                            <h3>Create a staff account</h3>
+                            <label>Staff username<input @bind="newStaffUsername" autocomplete="off" required minlength="3" maxlength="100" /></label>
+                            <label>Temporary password<input @bind="newStaffPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
+                            <small>Give the staff member their login privately. They should use a unique password.</small>
+                            <button class="primary-button" type="submit" disabled="@isAccountSaving">Create staff account</button>
+                        </form>
+                        <h3>Registered staff accounts</h3>
+                        <p class="account-removal-note">Removing an account deletes its login. If that staff member is signed in, the next desk action will require them to sign in again.</p>
+                        @if (staffAccounts.Count == 0)
                         {
-                            <li>
-                                <span><strong>@account.Username</strong><small>Created @FormatManilaTime(account.CreatedAtUtc) Manila time</small></span>
-                                @if (staffAccountIdToDelete == account.Id)
-                                {
-                                    <span class="account-delete-confirm">Remove this staff account?</span>
-                                    <button class="secondary-button" type="button" disabled="@isAccountSaving" @onclick="() => DeleteStaffAccountAsync(account.Id)">Confirm remove</button>
-                                    <button class="secondary-button" type="button" @onclick="CancelStaffAccountDelete">Keep</button>
-                                }
-                                else
-                                {
-                                    <button class="secondary-button" type="button" @onclick="() => RequestStaffAccountDelete(account.Id)">Remove access</button>
-                                }
-                            </li>
+                            <p class="empty-message">No staff accounts have been registered yet.</p>
                         }
-                    </ul>
+                        else
+                        {
+                            <ul class="staff-account-list">
+                                @foreach (var account in staffAccounts)
+                                {
+                                    <li>
+                                        <span><strong>@account.Username</strong><small>Created @FormatManilaTime(account.CreatedAtUtc) Manila time</small></span>
+                                        @if (staffAccountIdToDelete == account.Id)
+                                        {
+                                            <span class="account-delete-confirm">Remove this staff account?</span>
+                                            <button class="secondary-button" type="button" disabled="@isAccountSaving" @onclick="() => DeleteStaffAccountAsync(account.Id)">Confirm remove</button>
+                                            <button class="secondary-button" type="button" @onclick="CancelStaffAccountDelete">Keep</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="secondary-button" type="button" @onclick="() => RequestStaffAccountDelete(account.Id)">Remove access</button>
+                                        }
+                                    </li>
+                                }
+                            </ul>
+                        }
+                    </div>
                 }
             </section>
-            <section class="ai-knowledge-section">
+            }
+            <button class="secondary-button settings-toggle" aria-expanded="@showAssistantKnowledge" aria-controls="assistant-knowledge-settings" @onclick="ToggleAssistantKnowledge">
+                @(showAssistantKnowledge ? "Hide AI information −" : "AI information +")
+            </button>
+            @if (showAssistantKnowledge)
+            {
+            <section id="assistant-knowledge-settings" class="ai-knowledge-section">
                 <div class="section-title">
                     <div><p class="eyebrow">GUEST ASSISTANT</p><h2>AI information</h2></div>
                 </div>
@@ -331,6 +413,7 @@
                         </div>
                     }
             </section>
+            }
             }
         </section>
     }
@@ -417,6 +500,23 @@
     private string formMessage = "";
     private string staffMessage = "";
     private bool showReservationForm;
+    private bool showCapacityNotice;
+    private bool canRequestTwoUnits;
+    private string capacityNoticeMessage = "";
+    private int reservationUnitsNeeded = 1;
+    private List<AccommodationUnit> roomInventory = new();
+    private List<UnitMaintenance> unitMaintenances = new();
+    private int maintenanceUnitId;
+    private string maintenanceStartValue = DateOnly.FromDateTime(DateTime.Today).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string maintenanceEndValue = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string maintenanceNotice = "Under maintenance";
+    private string maintenanceMessage = "";
+    private bool maintenanceMessageIsError;
+    private bool isSavingMaintenance;
+    private bool showMaintenanceSettings;
+    private bool showAdministrationSettings;
+    private bool showStaffAccountSettings;
+    private bool showAssistantKnowledge;
     private bool showAssistant;
     private bool isAssistantSending;
     private string question = "";
@@ -496,6 +596,7 @@
     private readonly List<ChatMessage> chatMessages = new() { new(false, "Hello! Ask about the reservation steps or resort details. For confirmed rates and policies, please contact resort staff.") };
 
     private void GoHome() => currentPage = "home";
+    private void SignOut() => Navigation.NavigateTo("/auth/logout", forceLoad: true);
     private void GoAvailability() { currentPage = "availability"; formMessage = ""; }
     private void GoResort() => currentPage = "resort";
     private void GoStaffLogin() => Navigation.NavigateTo("/auth/login", forceLoad: true);
@@ -530,6 +631,8 @@
 
         pendingReservationStatuses.Clear();
         var savedReservations = await ReservationService.GetReservationsAsync(showArchivedReservations);
+        roomInventory = await ReservationService.GetRoomInventoryAsync();
+        unitMaintenances = await ReservationService.GetActiveMaintenanceAsync();
 
         reservations = savedReservations.Select(reservation => new Reservation(
             reservation.GuestName,
@@ -548,7 +651,7 @@
             reservation.CheckInDate,
             reservation.CheckOutDate,
             reservation.Status
-            ){ Id = reservation.Id, IsArchived = reservation.IsArchived }).ToList();
+            ){ Id = reservation.Id, IsArchived = reservation.IsArchived, AssignedUnitCodes = GetAssignedUnitCodes(reservation) }).ToList();
 
         if (isOwner)
         {
@@ -773,8 +876,14 @@
         await GoStaff();
     }
     private void ToggleAssistant() => showAssistant = !showAssistant;
+    private void ToggleMaintenanceSettings() => showMaintenanceSettings = !showMaintenanceSettings;
+    private void ToggleAdministrationSettings() => showAdministrationSettings = !showAdministrationSettings;
+    private void ToggleStaffAccountSettings() => showStaffAccountSettings = !showStaffAccountSettings;
+    private void ToggleAssistantKnowledge() => showAssistantKnowledge = !showAssistantKnowledge;
     private void UpdateCheckIn(ChangeEventArgs args) => checkInValue = args.Value?.ToString() ?? "";
     private void UpdateCheckOut(ChangeEventArgs args) => checkOutValue = args.Value?.ToString() ?? "";
+    private void UpdateMaintenanceStart(ChangeEventArgs args) => maintenanceStartValue = args.Value?.ToString() ?? "";
+    private void UpdateMaintenanceEnd(ChangeEventArgs args) => maintenanceEndValue = args.Value?.ToString() ?? "";
     private void ChangeGuestCountSelection(ChangeEventArgs args)
     {
         guestCountSelection = args.Value?.ToString() ?? "2";
@@ -803,21 +912,144 @@
             && checkOut > checkIn;
     }
 
-    private bool IsAvailable(string stayId)
+    private static int GetAccommodationTypeId(string stayId) => stayId switch
     {
-        if (!ValidDates()) return false;
-        var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        return !reservations.Any(r => r.StayId == stayId && r.Status == "Approved" && checkIn < r.CheckOut && checkOut > r.CheckIn);
+        "single-kubo" => 1,
+        "twin-kubo" => 2,
+        "aircon-room" => 3,
+        "open-cottage" => 5,
+        "camping" => 6,
+        _ => 0
+    };
+
+    private async Task StartReservationAsync(string stayId)
+    {
+        showReservationForm = false;
+        showCapacityNotice = false;
+        capacityNoticeMessage = "";
+        formMessage = "";
+        if (!ValidGuestCount()) { formMessage = "For groups of 16 or more, enter the exact number of guests."; return; }
+        if (!ValidDates()) { formMessage = "Enter valid dates before requesting a stay."; return; }
+
+        selectedStayId = stayId;
+        reservationUnitsNeeded = 0;
+        var typeId = GetAccommodationTypeId(stayId);
+        if (typeId is 1 or 2 or 3)
+        {
+            var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+            var available = await ReservationService.GetAvailableUnitsAsync(typeId, checkIn, checkOut);
+            if (available.Count == 0)
+            {
+                formMessage = "No rooms of this type are available for those dates. Choose another accommodation or view resort contacts for more details.";
+                return;
+            }
+
+            var singleRoomCapacity = available[0].MaximumGuests ?? int.MaxValue;
+            if (guestCount > singleRoomCapacity)
+            {
+                showCapacityNotice = true;
+                canRequestTwoUnits = available.Count >= 2 &&
+                    available.Take(2).Sum(unit => unit.MaximumGuests ?? 0) >= guestCount;
+                return;
+            }
+            reservationUnitsNeeded = 1;
+        }
+
+        showReservationForm = true;
     }
 
-    private void StartReservation(string stayId)
+    private async Task ContinueWithTwoUnits()
     {
-        if (!ValidDates()) { formMessage = "Enter valid dates before requesting a stay."; return; }
-        if (!IsAvailable(stayId)) { formMessage = "This stay may be unavailable for these dates. Contact staff about other options."; return; }
-        selectedStayId = stayId;
+        var typeId = GetAccommodationTypeId(selectedStayId);
+        if (typeId is not (1 or 2 or 3)) return;
+        var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
+        var available = await ReservationService.GetAvailableUnitsAsync(typeId, checkIn, checkOut);
+        canRequestTwoUnits = available.Count >= 2 && available.Take(2).Sum(unit => unit.MaximumGuests ?? 0) >= guestCount;
+        if (!canRequestTwoUnits)
+        {
+            capacityNoticeMessage = "Two suitable rooms are not available for those dates. Choose another accommodation or contact the resort.";
+            return;
+        }
+
+        reservationUnitsNeeded = 2;
+        showCapacityNotice = false;
         showReservationForm = true;
-        formMessage = "";
+    }
+
+    private void DismissCapacityNotice()
+    {
+        showCapacityNotice = false;
+        canRequestTwoUnits = false;
+        capacityNoticeMessage = "";
+    }
+
+    private async Task AddMaintenanceAsync()
+    {
+        if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
+        if (!DateOnly.TryParseExact(maintenanceStartValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var startDate) ||
+            !DateOnly.TryParseExact(maintenanceEndValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var endDate))
+        {
+            maintenanceMessage = "Choose valid maintenance dates.";
+            maintenanceMessageIsError = true;
+            return;
+        }
+
+        isSavingMaintenance = true;
+        maintenanceMessage = "";
+        try
+        {
+            var error = await ReservationService.AddMaintenanceAsync(new UnitMaintenance
+            {
+                AccommodationUnitId = maintenanceUnitId,
+                StartDate = startDate,
+                EndDate = endDate,
+                Notice = string.IsNullOrWhiteSpace(maintenanceNotice) ? "Under maintenance" : maintenanceNotice.Trim()
+            });
+            if (error is not null)
+            {
+                maintenanceMessage = error;
+                maintenanceMessageIsError = true;
+                return;
+            }
+
+            unitMaintenances = await ReservationService.GetActiveMaintenanceAsync();
+            maintenanceMessage = "Maintenance notice added. This room will be skipped for overlapping requests.";
+            maintenanceMessageIsError = false;
+            maintenanceNotice = "Under maintenance";
+        }
+        catch (Exception)
+        {
+            maintenanceMessage = "Could not save the maintenance notice. Please try again.";
+            maintenanceMessageIsError = true;
+        }
+        finally
+        {
+            isSavingMaintenance = false;
+        }
+    }
+
+    private async Task CancelMaintenanceAsync(int maintenanceId)
+    {
+        if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
+        try
+        {
+            if (!await ReservationService.SetMaintenanceActiveAsync(maintenanceId, false))
+            {
+                maintenanceMessage = "That maintenance notice could not be found.";
+                maintenanceMessageIsError = true;
+                return;
+            }
+            unitMaintenances = await ReservationService.GetActiveMaintenanceAsync();
+            maintenanceMessage = "Maintenance notice removed.";
+            maintenanceMessageIsError = false;
+        }
+        catch (Exception)
+        {
+            maintenanceMessage = "Could not remove the maintenance notice. Please try again.";
+            maintenanceMessageIsError = true;
+        }
     }
 
     private async Task SubmitReservation()
@@ -826,18 +1058,10 @@
         if (!ValidDates()) { formMessage = "Enter a valid check-in and check-out date."; return; }
         var stay = AccommodationCatalog.Stays.FirstOrDefault(s => s.Id == selectedStayId);
         if (stay is null) { formMessage = "Choose an accommodation."; return; }
-        if (!IsAvailable(stay.Id)) { formMessage = "This stay may be unavailable for these dates. Contact staff about other options."; return; }
         var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var accommodationTypeId = stay.Id switch
-        {
-            "single-kubo" => 1,
-            "twin-kubo" => 2,
-            "aircon-room" => 3,
-            "open-cottage" => 5,
-            "camping" => 6,
-            _ => throw new InvalidOperationException("Unknown accommodation type.")
-        };
+        var accommodationTypeId = GetAccommodationTypeId(stay.Id);
+        if (accommodationTypeId == 0) { formMessage = "Choose an accommodation."; return; }
 
         var databaseReservation = new RovensPlaceSystem.Models.Reservation
         {
@@ -850,11 +1074,32 @@
             Status = "Pending"
         };
 
-        await ReservationService.AddReservationAsync(databaseReservation);
+        List<string> assignedUnitCodes = [];
+        if (accommodationTypeId is 1 or 2 or 3)
+        {
+            var assignedCodes = await ReservationService.TryAddReservationWithUnitsAsync(databaseReservation, reservationUnitsNeeded);
+            if (assignedCodes is null)
+            {
+                formMessage = "The room availability changed while you were sending the request. Please choose another room or contact the resort.";
+                showReservationForm = false;
+                return;
+            }
+            assignedUnitCodes = assignedCodes;
+        }
+        else
+        {
+            await ReservationService.AddReservationAsync(databaseReservation);
+        }
 
-        reservations.Add(new Reservation(guestName.Trim(), guestContact.Trim(), guestCount, stay.Id, stay.Name, checkIn, checkOut, "Pending"));
-        formMessage = "Your reservation request was submitted successfully. Reservation requests are reviewed by resort staff and are not confirmed until approved.";
+        reservations.Add(new Reservation(guestName.Trim(), guestContact.Trim(), guestCount, stay.Id, stay.Name, checkIn, checkOut, "Pending")
+        {
+            Id = databaseReservation.Id,
+            AssignedUnitCodes = string.Join(", ", assignedUnitCodes)
+        });
+        var tentativeAssignment = assignedUnitCodes.Count > 0 ? $" Tentative room assignment: {string.Join(", ", assignedUnitCodes)}." : "";
+        formMessage = $"Your reservation request was submitted successfully.{tentativeAssignment} Reservation requests are reviewed by resort staff and are not confirmed until approved.";
         guestName = ""; guestContact = ""; showReservationForm = false;
+        showCapacityNotice = false;
     }
 
     private void CancelReservation() { showReservationForm = false; formMessage = ""; }
@@ -888,29 +1133,21 @@
             return;
         }
 
-        if (newStatus == "Approved" && reservations.Any(other =>
-            other != reservation &&
-            other.StayId == reservation.StayId &&
-            other.Status == "Approved" &&
-            reservation.CheckIn < other.CheckOut &&
-            reservation.CheckOut > other.CheckIn))
-        {
-            staffMessage = "That date range conflicts with another approved reservation request.";
-            return;
-        }
-
         var saved = await ReservationService.UpdateReservationStatusAsync(
             reservation.Id,
             newStatus);
 
         if (!saved)
         {
-            staffMessage = "Could not find that reservation in the database. Reopen the staff desk and try again.";
+            staffMessage = newStatus == "Approved"
+                ? "Could not approve this request: its assigned room is unavailable or cannot fit the group for those dates. Review the room assignment and dates."
+                : "Could not find that reservation in the database. Reopen the staff desk and try again.";
             return;
         }
 
         reservation.Status = newStatus;
         pendingReservationStatuses.Remove(reservation.Id);
+        await LoadStaffDeskAsync();
         staffMessage = "Reservation status saved.";
     }
 
@@ -964,6 +1201,14 @@
 
     private record Photo(string Image, string Caption);
     private record ChatMessage(bool FromGuest, string Text);
+    private static string GetAssignedUnitCodes(RovensPlaceSystem.Models.Reservation reservation)
+    {
+        var codes = reservation.UnitAssignments.Select(item => item.AccommodationUnit.UnitCode);
+        if (reservation.AccommodationUnit is not null)
+            codes = codes.Append(reservation.AccommodationUnit.UnitCode);
+        return string.Join(", ", codes.Distinct().OrderBy(code => code, StringComparer.Ordinal));
+    }
+
     private class Reservation(string guestName, string contact, int guestCount, string stayId, string stayName, DateOnly checkIn, DateOnly checkOut, string status)
     {
         public int Id { get; set; }
@@ -976,5 +1221,6 @@
         public DateOnly CheckIn { get; } = checkIn;
         public DateOnly CheckOut { get; } = checkOut;
         public string Status { get; set; } = status;
+        public string AssignedUnitCodes { get; set; } = "";
     }
 }

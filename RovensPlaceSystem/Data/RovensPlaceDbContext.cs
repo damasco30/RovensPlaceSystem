@@ -14,6 +14,8 @@ public class RovensPlaceDbContext : DbContext
     public DbSet<PriceRule> PriceRules => Set<PriceRule>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ResortClosure> ResortClosures => Set<ResortClosure>();
+    public DbSet<UnitMaintenance> UnitMaintenances => Set<UnitMaintenance>();
+    public DbSet<ReservationUnitAssignment> ReservationUnitAssignments => Set<ReservationUnitAssignment>();
     public DbSet<AssistantKnowledgeEntry> AssistantKnowledgeEntries => Set<AssistantKnowledgeEntry>();
     public DbSet<ResortAccount> ResortAccounts => Set<ResortAccount>();
 
@@ -53,15 +55,21 @@ public class RovensPlaceDbContext : DbContext
             entity.HasOne(x => x.AccommodationType).WithMany(x => x.Units)
                 .HasForeignKey(x => x.AccommodationTypeId).OnDelete(DeleteBehavior.Restrict);
             entity.HasData(
-                new AccommodationUnit { Id = 1, AccommodationTypeId = 1, UnitCode = "SK-01", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
-                new AccommodationUnit { Id = 2, AccommodationTypeId = 1, UnitCode = "SK-02", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
-                new AccommodationUnit { Id = 3, AccommodationTypeId = 1, UnitCode = "SK-03", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
-                new AccommodationUnit { Id = 4, AccommodationTypeId = 1, UnitCode = "SK-04", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
-                new AccommodationUnit { Id = 5, AccommodationTypeId = 1, UnitCode = "SK-05", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
-                new AccommodationUnit { Id = 6, AccommodationTypeId = 2, UnitCode = "TK1A-1B", RoomCount = 2, MinimumGuests = 8, MaximumGuests = 12, IsActive = true },
-                new AccommodationUnit { Id = 7, AccommodationTypeId = 2, UnitCode = "TK2A-2B", RoomCount = 2, MinimumGuests = 8, MaximumGuests = 12, IsActive = true },
-                new AccommodationUnit { Id = 8, AccommodationTypeId = 3, UnitCode = "AC-01", RoomCount = 1, IsActive = true },
-                new AccommodationUnit { Id = 9, AccommodationTypeId = 3, UnitCode = "AC-02", RoomCount = 1, IsActive = true });
+                new AccommodationUnit { Id = 1, AccommodationTypeId = 1, UnitCode = "SFK-01", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 2, AccommodationTypeId = 1, UnitCode = "SFK-02", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 3, AccommodationTypeId = 1, UnitCode = "SFK-03", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 4, AccommodationTypeId = 1, UnitCode = "SFK-04", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 5, AccommodationTypeId = 1, UnitCode = "SFK-05", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 6, AccommodationTypeId = 2, UnitCode = "TFK-01 A", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 7, AccommodationTypeId = 2, UnitCode = "TFK-01 B", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 8, AccommodationTypeId = 3, UnitCode = "AC-01", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
+                new AccommodationUnit { Id = 9, AccommodationTypeId = 3, UnitCode = "AC-02", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
+                new AccommodationUnit { Id = 10, AccommodationTypeId = 2, UnitCode = "TFK-02 A", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 11, AccommodationTypeId = 2, UnitCode = "TFK-02 B", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
+                new AccommodationUnit { Id = 12, AccommodationTypeId = 3, UnitCode = "AC-03", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
+                new AccommodationUnit { Id = 13, AccommodationTypeId = 3, UnitCode = "AC-04", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
+                new AccommodationUnit { Id = 14, AccommodationTypeId = 3, UnitCode = "AC-05", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
+                new AccommodationUnit { Id = 15, AccommodationTypeId = 3, UnitCode = "AC-06", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true });
         });
 
         modelBuilder.Entity<PriceRule>(entity =>
@@ -99,6 +107,26 @@ public class RovensPlaceDbContext : DbContext
             entity.ToTable("ResortClosures");
             entity.Property(x => x.PublicNotice).HasMaxLength(500).IsRequired();
             entity.HasIndex(x => new { x.StartDate, x.EndDate });
+        });
+
+        modelBuilder.Entity<UnitMaintenance>(entity =>
+        {
+            entity.ToTable("UnitMaintenances");
+            entity.Property(x => x.Notice).HasMaxLength(300).IsRequired();
+            entity.HasIndex(x => new { x.AccommodationUnitId, x.StartDate, x.EndDate, x.IsActive });
+            entity.HasOne(x => x.AccommodationUnit).WithMany()
+                .HasForeignKey(x => x.AccommodationUnitId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ReservationUnitAssignment>(entity =>
+        {
+            entity.ToTable("ReservationUnitAssignments");
+            entity.HasKey(x => new { x.ReservationId, x.AccommodationUnitId });
+            entity.HasOne(x => x.Reservation).WithMany(x => x.UnitAssignments)
+                .HasForeignKey(x => x.ReservationId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.AccommodationUnit).WithMany()
+                .HasForeignKey(x => x.AccommodationUnitId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.AccommodationUnitId);
         });
 
         modelBuilder.Entity<AssistantKnowledgeEntry>(entity =>

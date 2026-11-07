@@ -55,7 +55,7 @@
                 {
                     <article class="stay-card">
                         <img src="@stay.Image" alt="@stay.Name" />
-                        <div class="stay-card-copy"><h3>@stay.Name</h3><p>@stay.Description</p></div>
+                        <div class="stay-card-copy"><h3>@stay.Name</h3><p>@(stay.HomeDescription ?? stay.Description)</p></div>
                     </article>
                 }
             </div>

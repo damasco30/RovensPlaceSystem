@@ -296,9 +296,9 @@
                 <div class="account-settings-grid">
                     <form class="knowledge-form" @onsubmit="UpdateOwnerCredentialsAsync" @onsubmit:preventDefault="true">
                         <h3>Change admin sign-in</h3>
-                        <label>Current password<input @bind="currentOwnerPassword" type="password" autocomplete="current-password" required maxlength="200" /></label>
+                        <label>Current password<div class="password-field"><input id="current-owner-password" @bind="currentOwnerPassword" type="@(showCurrentOwnerPassword ? "text" : "password")" autocomplete="current-password" required maxlength="200" /><button class="password-toggle" type="button" aria-controls="current-owner-password" aria-label="@(showCurrentOwnerPassword ? "Hide current password" : "Show current password")" aria-pressed="@(showCurrentOwnerPassword ? "true" : "false")" @onclick="() => showCurrentOwnerPassword = !showCurrentOwnerPassword">@(showCurrentOwnerPassword ? "Hide" : "Show")</button></div></label>
                         <label>New username<input @bind="newOwnerUsername" autocomplete="username" required minlength="3" maxlength="100" /></label>
-                        <label>New password<input @bind="newOwnerPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
+                        <label>New password<div class="password-field"><input id="new-owner-password" @bind="newOwnerPassword" type="@(showNewOwnerPassword ? "text" : "password")" autocomplete="new-password" required minlength="8" maxlength="200" /><button class="password-toggle" type="button" aria-controls="new-owner-password" aria-label="@(showNewOwnerPassword ? "Hide new password" : "Show new password")" aria-pressed="@(showNewOwnerPassword ? "true" : "false")" @onclick="() => showNewOwnerPassword = !showNewOwnerPassword">@(showNewOwnerPassword ? "Hide" : "Show")</button></div></label>
                         <button class="primary-button" type="submit" disabled="@isAccountSaving">Save admin login</button>
                     </form>
                 </div>
@@ -315,7 +315,7 @@
                         <form class="knowledge-form" @onsubmit="CreateStaffAccountAsync" @onsubmit:preventDefault="true">
                             <h3>Create a staff account</h3>
                             <label>Staff username<input @bind="newStaffUsername" autocomplete="off" required minlength="3" maxlength="100" /></label>
-                            <label>Temporary password<input @bind="newStaffPassword" type="password" autocomplete="new-password" required minlength="8" maxlength="200" /></label>
+                            <label>Temporary password<div class="password-field"><input id="new-staff-password" @bind="newStaffPassword" type="@(showNewStaffPassword ? "text" : "password")" autocomplete="new-password" required minlength="8" maxlength="200" /><button class="password-toggle" type="button" aria-controls="new-staff-password" aria-label="@(showNewStaffPassword ? "Hide temporary password" : "Show temporary password")" aria-pressed="@(showNewStaffPassword ? "true" : "false")" @onclick="() => showNewStaffPassword = !showNewStaffPassword">@(showNewStaffPassword ? "Hide" : "Show")</button></div></label>
                             <small>Give the staff member their login privately. They should use a unique password.</small>
                             <button class="primary-button" type="submit" disabled="@isAccountSaving">Create staff account</button>
                         </form>
@@ -534,6 +534,9 @@
     private string newOwnerPassword = "";
     private string newStaffUsername = "";
     private string newStaffPassword = "";
+    private bool showCurrentOwnerPassword;
+    private bool showNewOwnerPassword;
+    private bool showNewStaffPassword;
     private string accountMessage = "";
     private bool accountMessageIsError;
     private bool isAccountSaving;
@@ -689,6 +692,8 @@
             {
                 currentOwnerPassword = "";
                 newOwnerPassword = "";
+                showCurrentOwnerPassword = false;
+                showNewOwnerPassword = false;
                 Navigation.NavigateTo("/auth/logout?updated=1", forceLoad: true);
             }
         }
@@ -718,6 +723,7 @@
             {
                 newStaffUsername = "";
                 newStaffPassword = "";
+                showNewStaffPassword = false;
                 await LoadStaffAccountsAsync();
             }
         }

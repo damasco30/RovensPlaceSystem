@@ -1,0 +1,9 @@
+export function showForm(form) {
+    if (!form?.isConnected) return;
+
+    form.querySelector("h2")?.focus({ preventScroll: true });
+    form.scrollIntoView({
+        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        block: "start"
+    });
+}

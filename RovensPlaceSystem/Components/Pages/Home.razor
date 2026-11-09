@@ -1,5 +1,6 @@
 @page "/"
 @rendermode InteractiveServer
+@implements IAsyncDisposable
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Globalization
@@ -13,6 +14,7 @@
 @inject AccountService AccountService
 @inject ILogger<Home> Logger
 @inject IConfiguration Configuration
+@inject IJSRuntime JS
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
@@ -134,8 +136,8 @@
 
             @if (showReservationForm)
             {
-                <section class="form-card">
-                    <h2>Reservation request</h2>
+                <section class="form-card" @ref="reservationForm">
+                    <h2 tabindex="-1">Reservation request</h2>
                     <p>Your request will be sent to resort staff for review. It is not a confirmed booking until staff contacts you. No payment is collected on this website.</p>
                     <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                         <label>Full name<input @bind="guestName" required maxlength="80" /></label>
@@ -593,6 +595,9 @@
     private string formMessage = "";
     private string staffMessage = "";
     private bool showReservationForm;
+    private bool scrollToReservationForm;
+    private ElementReference reservationForm;
+    private IJSObjectReference? reservationNavigation;
     private bool showCapacityNotice;
     private bool canRequestTwoUnits;
     private string capacityNoticeMessage = "";
@@ -1035,6 +1040,23 @@
         _ => 0
     };
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!scrollToReservationForm) return;
+        scrollToReservationForm = false;
+        if (currentPage != "availability" || !showReservationForm) return;
+
+        reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+        await reservationNavigation.InvokeVoidAsync("showForm", reservationForm);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (reservationNavigation is null) return;
+        try { await reservationNavigation.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+
     private async Task StartReservationAsync(string stayId)
     {
         showReservationForm = false;
@@ -1070,6 +1092,7 @@
         }
 
         showReservationForm = true;
+        scrollToReservationForm = true;
     }
 
     private async Task ContinueWithTwoUnits()
@@ -1089,6 +1112,7 @@
         reservationUnitsNeeded = 2;
         showCapacityNotice = false;
         showReservationForm = true;
+        scrollToReservationForm = true;
     }
 
     private void DismissCapacityNotice()

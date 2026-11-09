@@ -11,4 +11,5 @@ public class AccommodationUnit
     public int? MinimumGuests { get; set; }
     public int? MaximumGuests { get; set; }
     public bool IsActive { get; set; } = true;
+    public bool NeedsCleaning { get; set; }
 }

@@ -6,6 +6,7 @@ public class Reservation
     public string GuestName { get; set; } = "";
     public string ContactNumber { get; set; } = "";
     public string? AlternateContact { get; set; }
+    // Original booked dates remain unchanged when actual arrival or departure is recorded.
     public DateOnly CheckInDate { get; set; }
     public DateOnly CheckOutDate { get; set; }
     public int GuestCount { get; set; }
@@ -16,6 +17,8 @@ public class Reservation
     public AccommodationUnit? AccommodationUnit { get; set; }
     public List<ReservationUnitAssignment> UnitAssignments { get; set; } = [];
     public string Status { get; set; } = "Pending";
+    public DateTime? CheckedInAtUtc { get; set; }
+    public DateTime? CheckedOutAtUtc { get; set; }
     public bool IsArchived { get; set; }
     public string? SpecialRequests { get; set; }
     public DateTime CreatedAtUtc { get; set; } = DateTime.UtcNow;

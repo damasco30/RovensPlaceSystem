@@ -236,6 +236,12 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .reservation-status-badge.status-completed { background: #e5effb; color: #245b8b; border-color: #8eafd0; }
 .reservation-status-label { font-size: 12px; color: #58695f; }
 .reservation-status-unsaved { color: #79520a; font-weight: 600; }
+.stay-time { display: block; margin-top: 8px; color: #58695f; }
+.preview-banner { padding: 12px 20px; background: #fff3cf; color: #674409; border-bottom: 1px solid #d8b65e; text-align: center; font-weight: 600; }
+.stay-action { margin-top: 10px; white-space: nowrap; }
+.checkout-overdue { display: block; margin-top: 8px; color: #922e2b; }
+.room-readiness-panel { margin-top: 24px; padding: 18px; border: 1px solid #e7e3d9; background: #fffefa; }
+.room-readiness-panel summary { cursor: pointer; color: #173d35; font-weight: 700; }
 .reservation-confirm:disabled, .reservation-confirm:disabled:hover { background: #e5e7e9; border-color: #c5c9cd; color: #687078; box-shadow: none; cursor: not-allowed; opacity: 1; }
 .empty-message { padding: 22px; background: #fffefa; color: #68756e; }
 .table-wrap { overflow-x: auto; border: 1px solid #e7e3d9; background: #fffefa; }

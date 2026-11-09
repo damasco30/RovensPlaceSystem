@@ -12,8 +12,14 @@
 @inject AssistantKnowledgeService AssistantKnowledgeService
 @inject AccountService AccountService
 @inject ILogger<Home> Logger
+@inject IConfiguration Configuration
 
 <PageTitle>Roven's Place Resort</PageTitle>
+
+@if (Configuration.GetValue<bool>("PREVIEW_MODE"))
+{
+    <aside class="preview-banner">TEST PREVIEW — Sample requests only. This site uses a separate temporary database; records may reset after restarts.</aside>
+}
 
 <header id="site-top" class="site-header">
     <a class="brand" href="/" @onclick="GoHome" @onclick:preventDefault="true">
@@ -213,12 +219,12 @@
             }
             else
             {
-                <div class="table-wrap"><table><thead><tr><th>Guest</th><th>Dates</th><th>Stay</th><th>Guests</th><th>Status</th><th>Actions</th></tr></thead><tbody>
+                <div class="table-wrap"><table><thead><tr><th>Guest</th><th>Dates</th><th>Stay</th><th>Guests</th><th>Status</th><th>Guest stay</th><th>Actions</th></tr></thead><tbody>
                     @foreach (var reservation in reservations)
                     {
                         <tr>
                             <td>@reservation.GuestName<br /><small>@reservation.Contact</small></td>
-                            <td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td>
+                            <td><small>Original booking</small><br />@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td>
                             <td>@reservation.StayName@if (!string.IsNullOrWhiteSpace(reservation.AssignedUnitCodes)){<br /><small>Assigned: @reservation.AssignedUnitCodes</small>}</td>
                             <td>@reservation.GuestCount</td>
                             <td>
@@ -229,7 +235,7 @@
                                     @if (!showArchivedReservations)
                                     {
                                         <label class="reservation-status-label" for="@($"reservation-status-{reservation.Id}")">Change status</label>
-                                        <select id="@($"reservation-status-{reservation.Id}")" value="@SelectedReservationStatus(reservation)" disabled="@savingReservationId.HasValue" @onchange="e => SelectReservationStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option>Completed</option></select>
+                                        <select id="@($"reservation-status-{reservation.Id}")" value="@SelectedReservationStatus(reservation)" disabled="@(savingReservationId.HasValue || stayActionBusy || reservation.CheckedInAtUtc.HasValue)" @onchange="e => SelectReservationStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option disabled>Completed</option></select>
                                         @if (SelectedReservationStatus(reservation) != reservation.Status)
                                         {
                                             <small class="reservation-status-unsaved">Unsaved change — click Confirm</small>
@@ -238,9 +244,35 @@
                                 </div>
                             </td>
                             <td>
+                                <span class="reservation-status-badge @(reservation.CheckedOutAtUtc.HasValue ? "status-completed" : reservation.CheckedInAtUtc.HasValue ? "status-approved" : "status-pending")">@(reservation.CheckedOutAtUtc.HasValue ? "Checked out" : reservation.CheckedInAtUtc.HasValue ? "Checked in" : "Not checked in")</span>
+                                @if (reservation.CheckedInAtUtc.HasValue)
+                                {
+                                    <small class="stay-time">Actual check-in: @FormatManilaTime(reservation.CheckedInAtUtc.Value)</small>
+                                }
+                                @if (reservation.CheckedOutAtUtc.HasValue)
+                                {
+                                    <small class="stay-time">Actual checkout: @FormatManilaTime(reservation.CheckedOutAtUtc.Value)</small>
+                                }
+                                else if (reservation.CheckedInAtUtc.HasValue && ReservationService.IsCheckoutOverdue(reservation.CheckOut))
+                                {
+                                    <strong class="checkout-overdue">Checkout overdue</strong>
+                                }
+                                @if (!showArchivedReservations && reservation.Status == "Approved")
+                                {
+                                    @if (!reservation.CheckedInAtUtc.HasValue)
+                                    {
+                                        <button class="secondary-button stay-action" type="button" disabled="@(stayActionBusy || savingReservationId.HasValue)" @onclick="() => PrepareStayAction(reservation.Id, false)">Check in guest</button>
+                                    }
+                                    else if (!reservation.CheckedOutAtUtc.HasValue)
+                                    {
+                                        <button class="secondary-button stay-action" type="button" disabled="@(stayActionBusy || savingReservationId.HasValue)" @onclick="() => PrepareStayAction(reservation.Id, true)">Check out guest</button>
+                                    }
+                                }
+                            </td>
+                            <td>
                                 @if (!showArchivedReservations)
                                 {
-                                    <button class="secondary-button reservation-confirm" type="button" disabled="@(savingReservationId.HasValue || SelectedReservationStatus(reservation) == reservation.Status)" @onclick="() => SaveReservationStatusAsync(reservation)">@(savingReservationId == reservation.Id ? "Saving…" : "Confirm")</button>
+                                    <button class="secondary-button reservation-confirm" type="button" disabled="@(savingReservationId.HasValue || stayActionBusy || reservation.CheckedInAtUtc.HasValue || SelectedReservationStatus(reservation) == reservation.Status)" @onclick="() => SaveReservationStatusAsync(reservation)">@(savingReservationId == reservation.Id ? "Saving…" : "Confirm")</button>
                                     @if (reservationMessageId == reservation.Id && !string.IsNullOrWhiteSpace(staffMessage))
                                     {
                                         <p class="@(reservationStatusError ? "error" : "notice")" role="status">@staffMessage</p>
@@ -250,7 +282,7 @@
                                 {
                                     <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">Restore</button>
                                 }
-                                else if (IsFinalReservationStatus(reservation.Status))
+                                else if (IsFinalReservationStatus(reservation.Status) && !(reservation.CheckedInAtUtc.HasValue && !reservation.CheckedOutAtUtc.HasValue))
                                 {
                                     <button class="secondary-button" @onclick="() => ArchiveReservation(reservation)">Archive</button>
                                 }
@@ -264,6 +296,27 @@
                 </tbody></table></div>
             }
             @if (!string.IsNullOrWhiteSpace(staffMessage)){<p class="notice">@staffMessage</p>}
+
+            <details class="room-readiness-panel">
+                <summary>Room readiness and cleaning</summary>
+                <p>After checkout, finish cleaning and select Mark ready. Future bookings and maintenance still apply. Checkout is due at 12:00 noon, Philippine time. Refresh the desk to see the latest updates.</p>
+                <div class="table-wrap"><table><thead><tr><th>Room</th><th>Current condition</th><th>Action</th></tr></thead><tbody>
+                    @foreach (var unit in roomInventory)
+                    {
+                        <tr><td>@unit.UnitCode</td><td><span class="reservation-status-badge @(unit.NeedsCleaning ? "status-pending" : occupiedRoomIds.Contains(unit.Id) ? "status-declined" : "status-approved")">@(unit.NeedsCleaning ? "Cleaning needed" : occupiedRoomIds.Contains(unit.Id) ? "Occupied" : "Ready")</span>
+                            @if (unitMaintenances.Any(item => item.AccommodationUnitId == unit.Id && item.StartDate <= DateOnly.FromDateTime(ReservationService.ManilaNow) && item.EndDate > DateOnly.FromDateTime(ReservationService.ManilaNow)))
+                            {
+                                <small class="checkout-overdue">Maintenance today — unavailable</small>
+                            }
+                        </td><td>
+                            @if (unit.NeedsCleaning)
+                            {
+                                <button class="secondary-button" type="button" disabled="@(stayActionBusy || savingReservationId.HasValue)" @onclick="() => PrepareRoomReady(unit)">Mark ready</button>
+                            }
+                        </td></tr>
+                    }
+                </tbody></table></div>
+            </details>
 
             <button class="secondary-button maintenance-toggle" aria-expanded="@showMaintenanceSettings" aria-controls="room-maintenance-settings" @onclick="ToggleMaintenanceSettings">
                 @(showMaintenanceSettings ? "Hide room maintenance settings −" : "Room maintenance settings +")
@@ -439,6 +492,15 @@
     }
 </main>
 
+@if (pendingStayActionId.HasValue)
+{
+    <div class="modal-backdrop"><section class="capacity-dialog" role="dialog" aria-modal="true" aria-labelledby="stay-action-title">
+        <h2 id="stay-action-title">@stayActionTitle</h2>
+        <p>@stayActionPrompt</p>
+        <div class="button-row"><button class="primary-button" type="button" disabled="@stayActionBusy" @onclick="ConfirmStayActionAsync">@(stayActionBusy ? "Saving…" : "Confirm")</button><button class="secondary-button" type="button" disabled="@stayActionBusy" @onclick="() => pendingStayActionId = null">Cancel</button></div>
+    </section></div>
+}
+
 @if (showReservationStatusNotice && currentPage == "staff")
 {
     <div class="modal-backdrop">
@@ -557,6 +619,12 @@
     private int? reservationMessageId;
     private bool reservationStatusError;
     private bool showReservationStatusNotice;
+    private bool stayActionBusy;
+    private int? pendingStayActionId;
+    private string stayActionKind = "";
+    private string stayActionTitle = "";
+    private string stayActionPrompt = "";
+    private HashSet<int> occupiedRoomIds = [];
     private List<AssistantKnowledgeEntry> knowledgeEntries = new();
     private string knowledgeQuestion = "";
     private string knowledgeAnswer = "";
@@ -669,6 +737,10 @@
 
         pendingReservationStatuses.Clear();
         var savedReservations = await ReservationService.GetReservationsAsync(showArchivedReservations);
+        var activeStays = showArchivedReservations ? await ReservationService.GetReservationsAsync() : savedReservations;
+        occupiedRoomIds = activeStays.Where(item => item.CheckedInAtUtc.HasValue && !item.CheckedOutAtUtc.HasValue)
+            .SelectMany(item => item.UnitAssignments.Select(assignment => assignment.AccommodationUnitId)
+                .Concat(item.AccommodationUnitId.HasValue ? new[] { item.AccommodationUnitId.Value } : Array.Empty<int>())).ToHashSet();
         roomInventory = await ReservationService.GetRoomInventoryAsync();
         unitMaintenances = await ReservationService.GetActiveMaintenanceAsync();
 
@@ -689,7 +761,7 @@
             reservation.CheckInDate,
             reservation.CheckOutDate,
             reservation.Status
-            ){ Id = reservation.Id, IsArchived = reservation.IsArchived, AssignedUnitCodes = GetAssignedUnitCodes(reservation) }).ToList();
+            ){ Id = reservation.Id, IsArchived = reservation.IsArchived, AssignedUnitCodes = GetAssignedUnitCodes(reservation), CheckedInAtUtc = reservation.CheckedInAtUtc, CheckedOutAtUtc = reservation.CheckedOutAtUtc }).ToList();
 
         if (isOwner)
         {
@@ -1223,6 +1295,71 @@
     private static bool IsFinalReservationStatus(string status) =>
         status is "Approved" or "Declined" or "Cancelled" or "Completed";
 
+    private void PrepareStayAction(int reservationId, bool checkout)
+    {
+        pendingStayActionId = reservationId;
+        stayActionKind = checkout ? "checkout" : "checkin";
+        stayActionTitle = checkout ? "Check out guest" : "Check in guest";
+        stayActionPrompt = checkout
+            ? "Confirm that the guest has left. The actual checkout time will be saved separately from the original booking dates. This completes the reservation and marks all assigned rooms as needing cleaning. Once marked ready, rooms can be offered again subject to other bookings and maintenance."
+            : "Confirm that the guest has arrived and the assigned rooms are ready for their stay.";
+        showReservationStatusNotice = false;
+    }
+
+    private void PrepareRoomReady(AccommodationUnit room)
+    {
+        pendingStayActionId = room.Id;
+        stayActionKind = "ready";
+        stayActionTitle = $"Mark {room.UnitCode} ready";
+        stayActionPrompt = "Confirm that cleaning is finished and the room is ready. Existing bookings and maintenance will still be respected.";
+        showReservationStatusNotice = false;
+    }
+
+    private async Task ConfirmStayActionAsync()
+    {
+        if (stayActionBusy || savingReservationId.HasValue || !pendingStayActionId.HasValue) return;
+        stayActionBusy = true;
+        try
+        {
+            if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
+            var error = stayActionKind switch
+            {
+                "checkin" => await ReservationService.CheckInAsync(pendingStayActionId.Value),
+                "checkout" => await ReservationService.CheckOutAsync(pendingStayActionId.Value),
+                "ready" => await ReservationService.MarkRoomReadyAsync(pendingStayActionId.Value),
+                _ => "Unknown action. Refresh the desk."
+            };
+            if (error is not null)
+            {
+                reservationStatusError = true;
+                staffMessage = error;
+            }
+            else
+            {
+                await LoadStaffDeskAsync();
+                reservationStatusError = false;
+                staffMessage = stayActionKind switch
+                {
+                    "checkin" => "Guest checked in. The arrival time has been saved.",
+                    "checkout" => "Guest checked out and reservation completed. Clean the assigned rooms, then mark them ready.",
+                    _ => "Room marked ready. Availability still respects reservations and maintenance."
+                };
+            }
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not save guest stay action {Action}", stayActionKind);
+            reservationStatusError = true;
+            staffMessage = "Could not save this action. Refresh the desk to check its current state before trying again.";
+        }
+        finally
+        {
+            stayActionBusy = false;
+            pendingStayActionId = null;
+            showReservationStatusNotice = currentPage == "staff";
+        }
+    }
+
     private static string ReservationStatusSymbol(string status) => status switch
     {
         "Approved" => "✓",
@@ -1291,6 +1428,8 @@
     {
         public int Id { get; set; }
         public bool IsArchived { get; set; }
+        public DateTime? CheckedInAtUtc { get; set; }
+        public DateTime? CheckedOutAtUtc { get; set; }
         public string GuestName { get; } = guestName;
         public string Contact { get; } = contact;
         public int GuestCount { get; } = guestCount;

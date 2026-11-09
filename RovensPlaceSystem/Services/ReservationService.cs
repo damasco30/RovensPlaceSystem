@@ -14,6 +14,12 @@ namespace RovensPlaceSystem.Services
             _database = database;
         }
 
+        public static DateTime ManilaNow => TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow,
+            TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila"));
+
+        public static bool IsCheckoutOverdue(DateOnly checkout) =>
+            ManilaNow >= checkout.ToDateTime(new TimeOnly(12, 0));
+
         public async Task AddReservationAsync(Reservation reservation)
         {
             _database.Reservations.Add(reservation);
@@ -58,6 +64,15 @@ namespace RovensPlaceSystem.Services
             if (units.Count == 0)
                 return [];
 
+            var today = DateOnly.FromDateTime(ManilaNow);
+            var overdueGuests = await _database.Reservations.AsNoTracking()
+                .Include(item => item.UnitAssignments)
+                .Where(item => item.AccommodationTypeId == accommodationTypeId &&
+                    item.CheckedInAtUtc != null && item.CheckedOutAtUtc == null &&
+                    item.CheckOutDate <= today &&
+                    (!excludedReservationId.HasValue || item.Id != excludedReservationId.Value))
+                .ToListAsync(cancellationToken);
+
             var activeReservations = await _database.Reservations.AsNoTracking()
                 .Where(reservation => reservation.AccommodationTypeId == accommodationTypeId &&
                     (reservation.Status == "Pending" || reservation.Status == "Approved") &&
@@ -71,6 +86,9 @@ namespace RovensPlaceSystem.Services
                 .ToListAsync(cancellationToken);
 
             var blockedUnitIds = maintenance.Select(item => item.AccommodationUnitId).ToHashSet();
+            blockedUnitIds.UnionWith(units.Where(unit => unit.NeedsCleaning).Select(unit => unit.Id));
+            foreach (var guest in overdueGuests.Where(item => IsCheckoutOverdue(item.CheckOutDate)))
+                blockedUnitIds.UnionWith(AssignedUnitIds(guest));
             foreach (var reservation in activeReservations)
             {
                 if (reservation.AccommodationUnitId.HasValue)
@@ -126,6 +144,19 @@ namespace RovensPlaceSystem.Services
             }
 
             return results;
+        }
+
+        public async Task<GuestRoomReadiness> GetRoomReadinessAsync(CancellationToken cancellationToken = default)
+        {
+            var units = await GetBookableUnitsAsync(cancellationToken);
+            var guests = await _database.Reservations.AsNoTracking().Include(item => item.UnitAssignments)
+                .Where(item => item.CheckedInAtUtc != null && item.CheckedOutAtUtc == null)
+                .ToListAsync(cancellationToken);
+            var occupied = guests.SelectMany(AssignedUnitIds).ToHashSet();
+            var today = DateOnly.FromDateTime(ManilaNow);
+            var availability = await GetAvailabilityAsync(today, today.AddDays(1), cancellationToken);
+            return new GuestRoomReadiness(units.Count, units.Count(unit => occupied.Contains(unit.Id)),
+                units.Count(unit => unit.NeedsCleaning), availability.Sum(item => item.AvailableUnits));
         }
 
         public async Task<List<string>?> TryAddReservationWithUnitsAsync(
@@ -223,6 +254,7 @@ namespace RovensPlaceSystem.Services
             if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
                 return false;
 
+            _database.ChangeTracker.Clear();
             var reservation = await _database.Reservations
                 .Include(item => item.UnitAssignments)
                 .SingleOrDefaultAsync(item => item.Id == reservationId);
@@ -236,6 +268,14 @@ namespace RovensPlaceSystem.Services
             {
                 return false;
             }
+
+            // A physical stay must go through checkout, not a dropdown status change.
+            if (reservation.CheckedInAtUtc.HasValue && !reservation.CheckedOutAtUtc.HasValue && newStatus != reservation.Status)
+                return false;
+            if (reservation.CheckedOutAtUtc.HasValue && newStatus != "Completed")
+                return false;
+            if (newStatus == "Completed" && !reservation.CheckedOutAtUtc.HasValue)
+                return false;
 
             if (newStatus == "Approved" && reservation.AccommodationTypeId is (1 or 2 or 3))
             {
@@ -293,6 +333,7 @@ namespace RovensPlaceSystem.Services
 
         public async Task<bool> SetReservationArchivedAsync(int reservationId, bool isArchived)
         {
+            _database.ChangeTracker.Clear();
             var reservation = await _database.Reservations.FindAsync(reservationId);
 
             if (reservation is null)
@@ -300,7 +341,8 @@ namespace RovensPlaceSystem.Services
                 return false;
             }
 
-            if (isArchived && reservation.Status is not ("Approved" or "Declined" or "Cancelled" or "Completed"))
+            if (isArchived && ((reservation.CheckedInAtUtc.HasValue && !reservation.CheckedOutAtUtc.HasValue) ||
+                reservation.Status is not ("Approved" or "Declined" or "Cancelled" or "Completed")))
             {
                 return false;
             }
@@ -308,6 +350,79 @@ namespace RovensPlaceSystem.Services
             reservation.IsArchived = isArchived;
             await _database.SaveChangesAsync();
             return true;
+        }
+
+        private static HashSet<int> AssignedUnitIds(Reservation reservation)
+        {
+            var ids = reservation.UnitAssignments.Select(item => item.AccommodationUnitId).ToHashSet();
+            if (reservation.AccommodationUnitId.HasValue) ids.Add(reservation.AccommodationUnitId.Value);
+            return ids;
+        }
+
+        public async Task<string?> CheckInAsync(int reservationId)
+        {
+            _database.ChangeTracker.Clear();
+            await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var reservation = await _database.Reservations.Include(item => item.UnitAssignments)
+                .SingleOrDefaultAsync(item => item.Id == reservationId);
+            if (reservation is null || reservation.IsArchived || reservation.Status != "Approved")
+                return "Only an active, approved request can be checked in.";
+            if (reservation.CheckedInAtUtc.HasValue || reservation.CheckedOutAtUtc.HasValue)
+                return "This request already has a check-in or checkout record. Refresh the desk.";
+            var today = DateOnly.FromDateTime(ManilaNow);
+            if (today < reservation.CheckInDate || today >= reservation.CheckOutDate)
+                return "Check-in is available during the booked stay dates. Review the dates first.";
+
+            var ids = AssignedUnitIds(reservation);
+            if (reservation.AccommodationTypeId is (1 or 2 or 3) && ids.Count == 0)
+                return "This request has no assigned room. Confirm its approval to assign a room first.";
+            var available = await GetAvailableUnitsAsync(reservation.AccommodationTypeId,
+                reservation.CheckInDate, reservation.CheckOutDate, reservation.Id);
+            if (ids.Count > 0 && ids.Any(id => !available.Any(unit => unit.Id == id)))
+                return "An assigned room is unavailable, needs cleaning, or has an overdue guest. Resolve it before check-in.";
+            var occupied = await _database.Reservations.AnyAsync(item => item.Id != reservation.Id &&
+                item.CheckedInAtUtc != null && item.CheckedOutAtUtc == null &&
+                ((item.AccommodationUnitId.HasValue && ids.Contains(item.AccommodationUnitId.Value)) ||
+                 item.UnitAssignments.Any(assignment => ids.Contains(assignment.AccommodationUnitId))));
+            if (occupied) return "An assigned room still has a checked-in guest. Complete checkout and cleaning first.";
+            reservation.CheckedInAtUtc = DateTime.UtcNow;
+            await _database.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return null;
+        }
+
+        public async Task<string?> CheckOutAsync(int reservationId)
+        {
+            _database.ChangeTracker.Clear();
+            await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var reservation = await _database.Reservations.Include(item => item.UnitAssignments)
+                .SingleOrDefaultAsync(item => item.Id == reservationId);
+            if (reservation is null || reservation.IsArchived || !reservation.CheckedInAtUtc.HasValue || reservation.CheckedOutAtUtc.HasValue)
+                return "Only a currently checked-in guest can be checked out. Refresh the desk.";
+            var ids = AssignedUnitIds(reservation);
+            var rooms = await _database.AccommodationUnits.Where(unit => ids.Contains(unit.Id)).ToListAsync();
+            foreach (var room in rooms) room.NeedsCleaning = true;
+            reservation.CheckedOutAtUtc = DateTime.UtcNow;
+            reservation.Status = "Completed";
+            await _database.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return null;
+        }
+
+        public async Task<string?> MarkRoomReadyAsync(int unitId)
+        {
+            _database.ChangeTracker.Clear();
+            await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            var room = await _database.AccommodationUnits.SingleOrDefaultAsync(unit => unit.Id == unitId && unit.IsActive);
+            if (room is null) return "This room is no longer active.";
+            if (!room.NeedsCleaning) return "This room is already marked ready. Refresh the desk.";
+            var occupied = await _database.Reservations.AnyAsync(item => item.CheckedInAtUtc != null && item.CheckedOutAtUtc == null &&
+                (item.AccommodationUnitId == unitId || item.UnitAssignments.Any(assignment => assignment.AccommodationUnitId == unitId)));
+            if (occupied) return "This room still has a checked-in guest.";
+            room.NeedsCleaning = false;
+            await _database.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return null;
         }
     }
 }

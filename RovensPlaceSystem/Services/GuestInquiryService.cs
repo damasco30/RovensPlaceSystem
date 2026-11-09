@@ -58,6 +58,24 @@ public sealed class GuestInquiryService
                 : $"It's currently {timeInPangasinan} in Pangasinan (Philippine Time).";
         }
 
+        if (Regex.IsMatch(question, @"\b(occupied|cleaning|room readiness|rooms? ready|rooms? are ready|rooms? is ready|ready rooms?|may tao|nililinis|handa na)\b", RegexOptions.IgnoreCase) &&
+            !TryExtractAvailabilityDates(question, out _, out _))
+        {
+            try
+            {
+                var rooms = await _availabilityLookup.GetRoomReadinessAsync(cancellationToken);
+                return isTagalog
+                    ? $"Sa kasalukuyang talaan: {rooms.OccupiedRooms} ang may naka-check in na bisita, {rooms.CleaningRooms} ang kailangang linisin, at {rooms.BookableRooms} ang available para ngayong gabi mula sa {rooms.TotalRooms} na kuwarto. Isinasaalang-alang ang mga reservation, maintenance, at overdue na checkout. Sabihin ang check-in at check-out dates para sa ibang petsa. Staff pa rin ang magkukumpirma ng booking."
+                    : $"Current staff records show {rooms.OccupiedRooms} rooms with checked-in guests, {rooms.CleaningRooms} needing cleaning, and {rooms.BookableRooms} available for tonight out of {rooms.TotalRooms} rooms. Availability accounts for reservations, maintenance, and overdue checkouts. Give me check-in and check-out dates for another stay. Staff still confirms bookings.";
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Could not read current room readiness.");
+                return isTagalog ? "Hindi ko makita ang kasalukuyang kalagayan ng mga kuwarto. Makipag-ugnayan sa staff."
+                    : "I can't check current room readiness right now. Please contact resort staff.";
+            }
+        }
+
         if (IsAvailabilityQuestion(question))
             return await AnswerAvailabilityQuestionAsync(question, isTagalog, cancellationToken);
 
@@ -107,7 +125,7 @@ public sealed class GuestInquiryService
             "Resort information currently shown by the website:\n" +
             "- Resort: Roven's Place Resort, Pangasinan.\n" +
             "- Reservation requests are submitted on the website and remain pending until staff reviews them.\n" +
-            "- Date-specific availability checks consider active room inventory, pending and approved stays, and active maintenance periods. Chat replies are informational only; reservation requests remain pending until staff reviews them.\n" +
+            "- Date-specific availability checks consider active room inventory, pending and approved stays, active maintenance periods, rooms needing cleaning, and overdue checked-in guests. Only staff or admin can record arrivals, departures, and completed cleaning. You cannot change any room or reservation status. Chat replies are informational only; reservation requests remain pending until staff reviews them.\n" +
             "- The standard entrance fee is ₱100 per guest; pitching a guest's own tent is included after paying the entrance fee. Ask staff to confirm current rates.\n" +
             "- Check-in is reported as 2:00 PM; check-out is reported as 12:00 noon. Ask staff to confirm.\n" +
             "- Contact: 0927 995 7606 or 0906 107 8860, or the official Cabongaoan Beach - Roven's Place Facebook page.\n\n" +
@@ -261,7 +279,7 @@ public sealed class GuestInquiryService
 
     private static bool IsAvailabilityQuestion(string question) =>
         Regex.IsMatch(question,
-            @"\b(available|availability|vacant|free room|free rooms|room left|rooms left|any rooms|have rooms|have a room|still have|still available|book a room|may bakante|bakante|available pa|may room|may rooms|may bakante|may bakante pa)\b",
+            @"\b(available|availability|vacant|occupied|cleaning|ready|free room|free rooms|room left|rooms left|any rooms|have rooms|have a room|still have|still available|book a room|may bakante|bakante|available pa|may room|may rooms|may bakante|may bakante pa|nililinis|may tao|handa na)\b",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static bool HasCompactDateRange(string question) =>

@@ -6,6 +6,7 @@ namespace RovensPlaceSystem.Services;
 /// </summary>
 public interface IGuestAvailabilityLookup
 {
+    Task<GuestRoomReadiness> GetRoomReadinessAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<GuestAvailabilityCount>> GetAvailabilityAsync(
         DateOnly checkIn,
         DateOnly checkOut,
@@ -13,3 +14,5 @@ public interface IGuestAvailabilityLookup
 }
 
 public sealed record GuestAvailabilityCount(string AccommodationName, int AvailableUnits, int TotalUnits);
+
+public sealed record GuestRoomReadiness(int TotalRooms, int OccupiedRooms, int CleaningRooms, int BookableRooms);

@@ -20,11 +20,14 @@ if (builder.Environment.IsDevelopment())
     builder.Services.AddDataProtection().PersistKeysToFileSystem(new DirectoryInfo(developmentKeyDirectory));
 }
 
+var isPreview = builder.Configuration.GetValue<bool>("PREVIEW_MODE");
+if (isPreview && !string.IsNullOrWhiteSpace(builder.Configuration["DATABASE_URL"]))
+    throw new InvalidOperationException("Preview must not have DATABASE_URL configured. Use the isolated preview SQLite database.");
 var postgresUrl = builder.Configuration["DATABASE_URL"];
 var usesPostgres = !string.IsNullOrWhiteSpace(postgresUrl);
 var databaseConnection = usesPostgres
     ? PostgresConnectionString.Normalize(postgresUrl!)
-    : builder.Configuration.GetConnectionString("DefaultConnection");
+    : isPreview ? "Data Source=/tmp/rovensplace-preview.db" : builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<RovensPlaceDbContext>(options =>
 {
     if (usesPostgres)
@@ -88,6 +91,13 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 var app = builder.Build();
+
+if (isPreview)
+    app.Use(async (context, next) =>
+    {
+        context.Response.Headers["X-Robots-Tag"] = "noindex, nofollow";
+        await next();
+    });
 
 await using (var scope = app.Services.CreateAsyncScope())
 {

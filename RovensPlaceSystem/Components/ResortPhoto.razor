@@ -1,0 +1,39 @@
+@inject IJSRuntime JS
+@implements IAsyncDisposable
+
+<figure>
+    <button class="photo-preview" type="button" aria-label="@($"Enlarge photo: {Caption}")" @onclick="OpenAsync">
+        <img src="@Image" alt="@Caption" loading="lazy" />
+        <span class="photo-preview-hint">View larger</span>
+    </button>
+    <figcaption>@Caption</figcaption>
+</figure>
+
+<dialog @ref="dialog" class="photo-viewer" aria-label="@Caption">
+    <div class="photo-viewer-toolbar">
+        <p>@Caption</p>
+        <form method="dialog"><button class="photo-viewer-close" type="submit" aria-label="Close enlarged photo">Close ×</button></form>
+    </div>
+    <img class="photo-viewer-image" src="@Image" alt="@Caption" loading="lazy" />
+</dialog>
+
+@code {
+    [Parameter, EditorRequired] public string Image { get; set; } = "";
+    [Parameter, EditorRequired] public string Caption { get; set; } = "";
+
+    private ElementReference dialog;
+    private IJSObjectReference? module;
+
+    private async Task OpenAsync()
+    {
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./photo-viewer.js");
+        await module.InvokeVoidAsync("open", dialog);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (module is null) return;
+        try { await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

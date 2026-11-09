@@ -168,19 +168,19 @@
             <p class="prototype-note">Rates may vary by guest count, date, or accommodation. Contact the resort to confirm the total for your stay.</p>
             <h2 class="subheading">Single Fan Kubos &amp; Open Cottage Area</h2>
             <div class="photo-grid">
-                @foreach (var photo in cottagePhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+                @foreach (var photo in cottagePhotos){<ResortPhoto Image="@photo.Image" Caption="@photo.Caption" />}
             </div>
             <h2 class="subheading">Twin Kubo photos</h2>
             <div class="photo-grid">
-                @foreach (var photo in twinKuboPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+                @foreach (var photo in twinKuboPhotos){<ResortPhoto Image="@photo.Image" Caption="@photo.Caption" />}
             </div>
             <h2 class="subheading">Air-Conditioned Rooms</h2>
             <div class="photo-grid">
-                @foreach (var photo in roomPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+                @foreach (var photo in roomPhotos){<ResortPhoto Image="@photo.Image" Caption="@photo.Caption" />}
             </div>
             <h2 class="subheading">Building and shared facilities</h2>
             <div class="photo-grid">
-                @foreach (var photo in facilityPhotos){<figure><img src="@photo.Image" alt="@photo.Caption" /><figcaption>@photo.Caption</figcaption></figure>}
+                @foreach (var photo in facilityPhotos){<ResortPhoto Image="@photo.Image" Caption="@photo.Caption" />}
             </div>
             <p class="prototype-note">Accommodation capacity and included amenities can vary. Please confirm what is included with resort staff when you book.</p>
         </section>

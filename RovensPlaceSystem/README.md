@@ -23,6 +23,7 @@ Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web deve
 - Date-based room availability uses the numbered inventory for Single Fan Kubos, Twin Fan Kubos, and Air-Conditioned Rooms. Capacity checks can recommend multiple units when one unit cannot accommodate the guest group.
 - Availability checks account for overlapping pending and approved reservations, active room maintenance notices, rooms needing cleaning, and checked-in guests whose checkout is overdue. Staff and the owner/admin can add or remove maintenance notices.
 - Clicking **Request this stay** selects the accommodation and automatically scrolls to the reservation form after it renders. Continuing with two rooms also scrolls to the form. The existing wording and layout are retained.
+- The room-capacity popup has a visible **Close ×** button as well as **Choose another room**; dismissing it keeps the guest's selected dates and group size. On smaller screens the popup content can scroll within the viewport.
 - Guests see a submission reminder that requests are reviewed by resort staff and are not confirmed until approved.
 - Resort information photos open in an enlarged viewer with a Close button. Password fields provide Show/Hide controls on sign-in and account-management forms.
 - Tent camping and open cottages are not part of the numbered room inventory used for automated room assignments.

@@ -116,8 +116,11 @@
             @if (showCapacityNotice)
             {
                 <div class="modal-backdrop">
-                    <section class="capacity-dialog" role="dialog" aria-modal="true" aria-labelledby="capacity-dialog-title">
-                        <h2 id="capacity-dialog-title">Room capacity</h2>
+                    <section class="capacity-dialog capacity-notice" role="dialog" aria-modal="true" aria-labelledby="capacity-dialog-title">
+                        <div class="capacity-notice-heading">
+                            <h2 id="capacity-dialog-title">Room capacity</h2>
+                            <button class="capacity-notice-close" type="button" aria-label="Close room capacity notice" @onclick="DismissCapacityNotice">Close ×</button>
+                        </div>
                         @if (!string.IsNullOrWhiteSpace(capacityNoticeMessage))
                         {
                             <p class="error" role="alert">@capacityNoticeMessage</p>

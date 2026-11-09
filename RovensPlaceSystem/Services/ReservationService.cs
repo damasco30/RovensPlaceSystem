@@ -220,6 +220,9 @@ namespace RovensPlaceSystem.Services
         }
         public async Task<bool> UpdateReservationStatusAsync(int reservationId, string newStatus)
         {
+            if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
+                return false;
+
             var reservation = await _database.Reservations
                 .Include(item => item.UnitAssignments)
                 .SingleOrDefaultAsync(item => item.Id == reservationId);
@@ -234,7 +237,7 @@ namespace RovensPlaceSystem.Services
                 return false;
             }
 
-            if (newStatus == "Approved")
+            if (newStatus == "Approved" && reservation.AccommodationTypeId is (1 or 2 or 3))
             {
                 var assignedIds = reservation.UnitAssignments.Select(item => item.AccommodationUnitId).ToHashSet();
                 if (reservation.AccommodationUnitId.HasValue)

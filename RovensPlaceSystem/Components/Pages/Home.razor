@@ -11,6 +11,7 @@
 @inject GuestInquiryService GuestInquiryService
 @inject AssistantKnowledgeService AssistantKnowledgeService
 @inject AccountService AccountService
+@inject ILogger<Home> Logger
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
@@ -220,11 +221,30 @@
                             <td>@reservation.CheckIn.ToString("MMM d") – @reservation.CheckOut.ToString("MMM d, yyyy")</td>
                             <td>@reservation.StayName@if (!string.IsNullOrWhiteSpace(reservation.AssignedUnitCodes)){<br /><small>Assigned: @reservation.AssignedUnitCodes</small>}</td>
                             <td>@reservation.GuestCount</td>
-                            <td><select value="@SelectedReservationStatus(reservation)" disabled="@showArchivedReservations" @onchange="e => SelectReservationStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option>Completed</option></select></td>
+                            <td>
+                                <div class="reservation-status-cell">
+                                    <span class="reservation-status-badge status-@reservation.Status.ToLowerInvariant()" aria-label="@($"Saved status: {reservation.Status}")">
+                                        <span aria-hidden="true">@ReservationStatusSymbol(reservation.Status)</span> @reservation.Status
+                                    </span>
+                                    @if (!showArchivedReservations)
+                                    {
+                                        <label class="reservation-status-label" for="@($"reservation-status-{reservation.Id}")">Change status</label>
+                                        <select id="@($"reservation-status-{reservation.Id}")" value="@SelectedReservationStatus(reservation)" disabled="@savingReservationId.HasValue" @onchange="e => SelectReservationStatus(reservation, e)"><option>Pending</option><option>Approved</option><option>Declined</option><option>Cancelled</option><option>Completed</option></select>
+                                        @if (SelectedReservationStatus(reservation) != reservation.Status)
+                                        {
+                                            <small class="reservation-status-unsaved">Unsaved change — click Confirm</small>
+                                        }
+                                    }
+                                </div>
+                            </td>
                             <td>
                                 @if (!showArchivedReservations)
                                 {
-                                    <button class="secondary-button" disabled="@(SelectedReservationStatus(reservation) == reservation.Status)" @onclick="() => SaveReservationStatusAsync(reservation)">Confirm</button>
+                                    <button class="secondary-button reservation-confirm" type="button" disabled="@(savingReservationId.HasValue || SelectedReservationStatus(reservation) == reservation.Status)" @onclick="() => SaveReservationStatusAsync(reservation)">@(savingReservationId == reservation.Id ? "Saving…" : "Confirm")</button>
+                                    @if (reservationMessageId == reservation.Id && !string.IsNullOrWhiteSpace(staffMessage))
+                                    {
+                                        <p class="@(reservationStatusError ? "error" : "notice")" role="status">@staffMessage</p>
+                                    }
                                 }
                                 @if (showArchivedReservations)
                                 {
@@ -419,6 +439,17 @@
     }
 </main>
 
+@if (showReservationStatusNotice && currentPage == "staff")
+{
+    <div class="modal-backdrop">
+        <section class="capacity-dialog" role="dialog" aria-modal="true" aria-labelledby="reservation-status-title">
+            <h2 id="reservation-status-title">@(reservationStatusError ? "Status could not be saved" : "Reservation status")</h2>
+            <p role="status">@staffMessage</p>
+            <button class="primary-button" type="button" @onclick="() => showReservationStatusNotice = false">Close</button>
+        </section>
+    </div>
+}
+
 <footer class="site-footer">
     <div class="footer-main">
         <section class="footer-brand">
@@ -522,6 +553,10 @@
     private string question = "";
     private bool showArchivedReservations;
     private readonly Dictionary<int, string> pendingReservationStatuses = new();
+    private int? savingReservationId;
+    private int? reservationMessageId;
+    private bool reservationStatusError;
+    private bool showReservationStatusNotice;
     private List<AssistantKnowledgeEntry> knowledgeEntries = new();
     private string knowledgeQuestion = "";
     private string knowledgeAnswer = "";
@@ -1124,6 +1159,8 @@
         }
 
         pendingReservationStatuses[reservation.Id] = newStatus;
+        reservationMessageId = reservation.Id;
+        reservationStatusError = false;
         staffMessage = newStatus == reservation.Status
             ? "The request is unchanged. Choose a different status to make an update."
             : $"Status set to {newStatus}. Select Confirm to save this change.";
@@ -1131,8 +1168,21 @@
 
     private async Task SaveReservationStatusAsync(Reservation reservation)
     {
+        if (savingReservationId.HasValue) return;
+        reservationMessageId = reservation.Id;
+        reservationStatusError = false;
+        savingReservationId = reservation.Id;
+        showReservationStatusNotice = false;
+        staffMessage = "Saving reservation status…";
+        try
+        {
         if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
         var newStatus = SelectedReservationStatus(reservation);
+        if (newStatus == reservation.Status)
+        {
+            staffMessage = $"This request is already {reservation.Status}. Choose a different status, then click Confirm to save it.";
+            return;
+        }
         if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
         {
             staffMessage = "Choose a valid reservation status.";
@@ -1145,6 +1195,7 @@
 
         if (!saved)
         {
+            reservationStatusError = true;
             staffMessage = newStatus == "Approved"
                 ? "Could not approve this request: its assigned room is unavailable or cannot fit the group for those dates. Review the room assignment and dates."
                 : "Could not find that reservation in the database. Reopen the staff desk and try again.";
@@ -1154,11 +1205,32 @@
         reservation.Status = newStatus;
         pendingReservationStatuses.Remove(reservation.Id);
         await LoadStaffDeskAsync();
-        staffMessage = "Reservation status saved.";
+        staffMessage = $"Reservation status saved as {newStatus}.";
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not save status for reservation {ReservationId}", reservation.Id);
+            reservationStatusError = true;
+            staffMessage = "Could not save the reservation status. Refresh the staff desk to check its current status, then try again.";
+        }
+        finally
+        {
+            savingReservationId = null;
+            showReservationStatusNotice = currentPage == "staff";
+        }
     }
 
     private static bool IsFinalReservationStatus(string status) =>
         status is "Approved" or "Declined" or "Cancelled" or "Completed";
+
+    private static string ReservationStatusSymbol(string status) => status switch
+    {
+        "Approved" => "✓",
+        "Declined" => "×",
+        "Cancelled" => "−",
+        "Completed" => "✓",
+        _ => "◷"
+    };
 
     private async Task ArchiveReservation(Reservation reservation)
     {

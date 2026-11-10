@@ -21,6 +21,7 @@ Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web deve
 - Guests can browse resort information, accommodation options, and photos, and submit a reservation request without signing in.
 - Requests begin as **Pending** and are not confirmed until resort staff approves them.
 - Date-based room availability uses the numbered inventory for Single Fan Kubos, Twin Fan Kubos, and Air-Conditioned Rooms. Capacity checks can recommend multiple units when one unit cannot accommodate the guest group.
+- Only **four Air-Conditioned Rooms are rentable: AC-01 through AC-04**, each for up to 10 guests at ₱5,000 per day. AC-05 and AC-06 are inactive and excluded from room offers, automated assignments, maintenance selection, readiness counts, and AI availability. They remain stored to preserve historical reservation links. The website and AI must not offer the other rooms or speculate about their private use.
 - Availability checks account for overlapping pending and approved reservations, active room maintenance notices, rooms needing cleaning, and checked-in guests whose checkout is overdue. Staff and the owner/admin can add or remove maintenance notices.
 - Clicking **Request this stay** selects the accommodation and automatically scrolls to the reservation form after it renders. Continuing with two rooms also scrolls to the form. The existing wording and layout are retained.
 - The room-capacity popup has a visible **Close ×** button as well as **Choose another room**; dismissing it keeps the guest's selected dates and group size. On smaller screens the popup content can scroll within the viewport.
@@ -68,6 +69,8 @@ The local development database is separate from the Render database. The databas
 Existing records are not copied automatically when changing databases. Any migration of real reservation or account data must be handled separately and securely. Never publish database connection strings, passwords, or API keys.
 
 The `AddGuestStayLifecycle` migrations exist for SQLite and PostgreSQL. They add `NeedsCleaning` to `AccommodationUnits` (default `false`) and nullable `CheckedInAtUtc`/`CheckedOutAtUtc` columns to `Reservations`. They preserve existing reservations and original booking dates. Existing stays do not acquire actual arrival/departure timestamps automatically; personnel must record the appropriate actions.
+
+The later `DeactivateNonRentableAirconRooms` migrations set `IsActive=false` for AC-05 and AC-06 in both database providers. They do not delete or reassign existing reservations. Any existing pending or approved assignment to either retired unit needs review before guest arrival; inactive units cannot pass the normal approval/check-in availability checks.
 
 ## Production and isolated testing
 

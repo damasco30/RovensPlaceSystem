@@ -267,7 +267,7 @@ namespace RovensPlaceSystem.Migrations
                         {
                             Id = 14,
                             AccommodationTypeId = 3,
-                            IsActive = true,
+                            IsActive = false,
                             NeedsCleaning = false,
                             MaximumGuests = 10,
                             MinimumGuests = 1,
@@ -278,7 +278,7 @@ namespace RovensPlaceSystem.Migrations
                         {
                             Id = 15,
                             AccommodationTypeId = 3,
-                            IsActive = true,
+                            IsActive = false,
                             NeedsCleaning = false,
                             MaximumGuests = 10,
                             MinimumGuests = 1,

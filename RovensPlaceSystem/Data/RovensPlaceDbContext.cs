@@ -68,8 +68,9 @@ public class RovensPlaceDbContext : DbContext
                 new AccommodationUnit { Id = 11, AccommodationTypeId = 2, UnitCode = "TFK-02 B", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 6, IsActive = true },
                 new AccommodationUnit { Id = 12, AccommodationTypeId = 3, UnitCode = "AC-03", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
                 new AccommodationUnit { Id = 13, AccommodationTypeId = 3, UnitCode = "AC-04", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
-                new AccommodationUnit { Id = 14, AccommodationTypeId = 3, UnitCode = "AC-05", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true },
-                new AccommodationUnit { Id = 15, AccommodationTypeId = 3, UnitCode = "AC-06", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = true });
+                // Retain non-rentable units for existing reservation history only.
+                new AccommodationUnit { Id = 14, AccommodationTypeId = 3, UnitCode = "AC-05", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = false },
+                new AccommodationUnit { Id = 15, AccommodationTypeId = 3, UnitCode = "AC-06", RoomCount = 1, MinimumGuests = 1, MaximumGuests = 10, IsActive = false });
         });
 
         modelBuilder.Entity<PriceRule>(entity =>

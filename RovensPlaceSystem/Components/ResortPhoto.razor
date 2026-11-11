@@ -37,7 +37,7 @@
 
     private async Task OpenAsync()
     {
-        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./photo-viewer.js?v=2");
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./photo-viewer.js?v=3");
         await module.InvokeVoidAsync("open", dialog);
     }
 

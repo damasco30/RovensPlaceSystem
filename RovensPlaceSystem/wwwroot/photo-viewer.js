@@ -6,6 +6,7 @@ export function open(dialog) {
 }
 
 function initialize(dialog) {
+    const maxZoom = 1.5;
     const stage = dialog.querySelector(".photo-viewer-stage");
     const canvas = dialog.querySelector(".photo-viewer-canvas");
     const image = dialog.querySelector(".photo-viewer-image");
@@ -25,7 +26,7 @@ function initialize(dialog) {
         image.style.width = `${Math.max(1, Math.floor(image.naturalWidth * fitScale * zoom))}px`;
         image.style.height = `${Math.max(1, Math.floor(image.naturalHeight * fitScale * zoom))}px`;
         output.textContent = `${Math.round(zoom * 100)}%`;
-        zoomIn.disabled = zoom >= 4;
+        zoomIn.disabled = zoom >= maxZoom;
         zoomOut.disabled = zoom <= 1;
         stage.classList.toggle("is-zoomed", zoom > 1);
         if (center) {
@@ -38,7 +39,7 @@ function initialize(dialog) {
     }
 
     function setZoom(value) {
-        zoom = Math.min(4, Math.max(1, value));
+        zoom = Math.min(maxZoom, Math.max(1, value));
         render();
     }
 
@@ -55,7 +56,7 @@ function initialize(dialog) {
     fit.addEventListener("click", reset);
     image.addEventListener("load", () => render(false));
     image.addEventListener("click", () => {
-        if (!moved) setZoom(zoom === 1 ? 2 : 1);
+        if (!moved) setZoom(zoom === 1 ? maxZoom : 1);
         moved = false;
     });
     stage.addEventListener("pointerdown", event => {
@@ -96,10 +97,21 @@ function initialize(dialog) {
             dialog.close();
         }
     });
-    const observer = new ResizeObserver(() => render());
+    // Scrollbars change the content box when zooming. React only to changes in
+    // the outer viewing area to avoid a resize/render/scrollbar feedback loop.
+    let previousWidth = 0;
+    let previousHeight = 0;
+    const observer = new ResizeObserver(() => {
+        const width = stage.offsetWidth;
+        const height = stage.offsetHeight;
+        if (width === previousWidth && height === previousHeight) return;
+        previousWidth = width;
+        previousHeight = height;
+        render();
+    });
     dialog.addEventListener("close", () => {
         endDrag();
         observer.disconnect();
     });
-    dialog.photoViewer = { reset() { observer.observe(stage); reset(); } };
+    dialog.photoViewer = { reset() { observer.observe(stage, { box: "border-box" }); reset(); } };
 }

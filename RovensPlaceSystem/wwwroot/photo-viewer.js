@@ -6,7 +6,6 @@ export function open(dialog) {
 }
 
 function initialize(dialog) {
-    const maxZoom = 1.5;
     const stage = dialog.querySelector(".photo-viewer-stage");
     const canvas = dialog.querySelector(".photo-viewer-canvas");
     const image = dialog.querySelector(".photo-viewer-image");
@@ -26,7 +25,6 @@ function initialize(dialog) {
         image.style.width = `${Math.max(1, Math.floor(image.naturalWidth * fitScale * zoom))}px`;
         image.style.height = `${Math.max(1, Math.floor(image.naturalHeight * fitScale * zoom))}px`;
         output.textContent = `${Math.round(zoom * 100)}%`;
-        zoomIn.disabled = zoom >= maxZoom;
         zoomOut.disabled = zoom <= 1;
         stage.classList.toggle("is-zoomed", zoom > 1);
         if (center) {
@@ -39,7 +37,7 @@ function initialize(dialog) {
     }
 
     function setZoom(value) {
-        zoom = Math.min(maxZoom, Math.max(1, value));
+        zoom = Math.max(1, value);
         render();
     }
 
@@ -87,7 +85,7 @@ function initialize(dialog) {
             moved = false;
             return;
         }
-        setZoom(zoom === 1 ? maxZoom : 1);
+        setZoom(zoom === 1 ? 2 : 1);
     });
     dialog.addEventListener("click", event => {
         if (event.target !== dialog) return;

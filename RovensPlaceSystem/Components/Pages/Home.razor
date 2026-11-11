@@ -1236,8 +1236,7 @@
             Id = databaseReservation.Id,
             AssignedUnitCodes = string.Join(", ", assignedUnitCodes)
         });
-        var tentativeAssignment = assignedUnitCodes.Count > 0 ? $" Tentative room assignment: {string.Join(", ", assignedUnitCodes)}." : "";
-        formMessage = $"Your reservation request was submitted successfully.{tentativeAssignment} Reservation requests are reviewed by resort staff and are not confirmed until approved.";
+        formMessage = "Your reservation request has been submitted successfully. Resort staff will contact you by call or text to let you know whether it has been approved or declined. Your booking is not confirmed until approved.";
         guestName = ""; guestContact = ""; showReservationForm = false;
         showCapacityNotice = false;
     }

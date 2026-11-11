@@ -12,9 +12,20 @@
 <dialog @ref="dialog" class="photo-viewer" aria-label="@Caption">
     <div class="photo-viewer-toolbar">
         <p>@Caption</p>
+        <div class="photo-viewer-zoom" role="group" aria-label="Photo zoom controls">
+            <button type="button" data-photo-action="out" aria-label="Zoom out">−</button>
+            <output class="photo-viewer-scale" aria-live="polite">100%</output>
+            <button type="button" data-photo-action="in" aria-label="Zoom in">+</button>
+            <button type="button" data-photo-action="fit">Fit</button>
+        </div>
         <form method="dialog"><button class="photo-viewer-close" type="submit" aria-label="Close enlarged photo">Close ×</button></form>
     </div>
-    <img class="photo-viewer-image" src="@Image" alt="@Caption" loading="lazy" />
+    <div class="photo-viewer-stage" tabindex="0" aria-label="Photo viewing area. Use zoom controls, then scroll to inspect details.">
+        <div class="photo-viewer-canvas">
+            <img class="photo-viewer-image" src="@Image" alt="@Caption" loading="lazy" draggable="false" />
+        </div>
+    </div>
+    <p class="photo-viewer-help">Click the image or use + to zoom in. Scroll or drag to look around. Select Fit to see the whole photo.</p>
 </dialog>
 
 @code {
@@ -26,7 +37,7 @@
 
     private async Task OpenAsync()
     {
-        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./photo-viewer.js");
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./photo-viewer.js?v=2");
         await module.InvokeVoidAsync("open", dialog);
     }
 

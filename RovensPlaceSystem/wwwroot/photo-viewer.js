@@ -55,14 +55,12 @@ function initialize(dialog) {
     zoomOut.addEventListener("click", () => setZoom(zoom - 0.5));
     fit.addEventListener("click", reset);
     image.addEventListener("load", () => render(false));
-    image.addEventListener("click", () => {
-        if (!moved) setZoom(zoom === 1 ? maxZoom : 1);
-        moved = false;
-    });
     stage.addEventListener("pointerdown", event => {
+        if (!event.isPrimary) return;
         moved = false;
-        if (event.pointerType !== "mouse" || event.button !== 0 || zoom <= 1) return;
+        if ((event.pointerType === "mouse" && event.button !== 0) || zoom <= 1) return;
         drag = { id: event.pointerId, x: event.clientX, y: event.clientY, left: stage.scrollLeft, top: stage.scrollTop };
+        stage.setPointerCapture(event.pointerId);
     });
     stage.addEventListener("pointermove", event => {
         if (!drag || drag.id !== event.pointerId) return;
@@ -87,7 +85,9 @@ function initialize(dialog) {
         if (moved) {
             event.stopPropagation();
             moved = false;
+            return;
         }
+        setZoom(zoom === 1 ? maxZoom : 1);
     });
     dialog.addEventListener("click", event => {
         if (event.target !== dialog) return;

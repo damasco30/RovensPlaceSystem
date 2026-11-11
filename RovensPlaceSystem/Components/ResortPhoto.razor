@@ -25,7 +25,7 @@
             <img class="photo-viewer-image" src="@Image" alt="@Caption" loading="lazy" draggable="false" />
         </div>
     </div>
-    <p class="photo-viewer-help">Click the image or use + to zoom in. Scroll or drag to look around. Select Fit to see the whole photo.</p>
+    <p class="photo-viewer-help">Click the image or use + to zoom in. Drag sideways or up and down to inspect the photo. Select Fit to see the whole photo.</p>
 </dialog>
 
 @code {
@@ -37,7 +37,7 @@
 
     private async Task OpenAsync()
     {
-        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./photo-viewer.js?v=3");
+        module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./photo-viewer.js?v=4");
         await module.InvokeVoidAsync("open", dialog);
     }
 

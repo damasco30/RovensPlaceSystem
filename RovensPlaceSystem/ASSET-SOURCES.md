@@ -37,7 +37,7 @@ The following image files are stored locally in `wwwroot/images/` and displayed 
 ## Fonts, icons, and page graphics
 
 - Fonts: system fonts (`Arial`, `Helvetica`, `Georgia`, and `Times New Roman`) requested by `wwwroot/app.css`; no external font file or font service is used.
-- Icons: the interface uses text characters, CSS shapes, and native browser controls where needed; no third-party icon pack is currently included.
+- Icons: the interface uses text characters, CSS shapes, native browser controls, and project-created SVG eye icons (`eye-visible.svg` and `eye-hidden.svg`) for password visibility; no third-party icon pack is currently included.
 - Buttons, cards, colors, layout, and decorative styling are implemented in the project's own Razor and CSS files. They are original prototype UI code, not downloaded templates.
 - Resort photos are the only externally supplied visual assets currently used by the page.
 

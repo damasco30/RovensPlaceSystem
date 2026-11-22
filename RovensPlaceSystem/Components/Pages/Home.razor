@@ -107,7 +107,7 @@
                             <p>@stay.Description</p>
                             <p class="rate-text"><strong>Rate:</strong> @stay.RateSummary</p>
                             <p class="status-text">Availability and room capacity are checked for your selected dates.</p>
-                            <button class="secondary-button" @onclick="() => StartReservationAsync(stay.Id)">Request this stay</button>
+                            <button class="primary-button" @onclick="() => StartReservationAsync(stay.Id)">Request this stay</button>
                         </div>
                     </article>
                 }
@@ -374,9 +374,9 @@
                 <div class="account-settings-grid">
                     <form class="knowledge-form" @onsubmit="UpdateOwnerCredentialsAsync" @onsubmit:preventDefault="true">
                         <h3>Change admin sign-in</h3>
-                        <label>Current password<div class="password-field"><input id="current-owner-password" @bind="currentOwnerPassword" type="@(showCurrentOwnerPassword ? "text" : "password")" autocomplete="current-password" required maxlength="200" /><button class="password-toggle" type="button" aria-controls="current-owner-password" aria-label="@(showCurrentOwnerPassword ? "Hide current password" : "Show current password")" aria-pressed="@(showCurrentOwnerPassword ? "true" : "false")" @onclick="() => showCurrentOwnerPassword = !showCurrentOwnerPassword">@(showCurrentOwnerPassword ? "Hide" : "Show")</button></div></label>
+                        <label>Current password<div class="password-field"><input id="current-owner-password" @bind="currentOwnerPassword" type="@(showCurrentOwnerPassword ? "text" : "password")" autocomplete="current-password" required maxlength="200" /><button class="password-toggle" type="button" aria-controls="current-owner-password" aria-label="@(showCurrentOwnerPassword ? "Hide current password" : "Show current password")" aria-pressed="@(showCurrentOwnerPassword ? "true" : "false")" title="@(showCurrentOwnerPassword ? "Hide current password" : "Show current password")" @onclick="() => showCurrentOwnerPassword = !showCurrentOwnerPassword"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label>
                         <label>New username<input @bind="newOwnerUsername" autocomplete="username" required minlength="3" maxlength="100" /></label>
-                        <label>New password<div class="password-field"><input id="new-owner-password" @bind="newOwnerPassword" type="@(showNewOwnerPassword ? "text" : "password")" autocomplete="new-password" required minlength="8" maxlength="200" /><button class="password-toggle" type="button" aria-controls="new-owner-password" aria-label="@(showNewOwnerPassword ? "Hide new password" : "Show new password")" aria-pressed="@(showNewOwnerPassword ? "true" : "false")" @onclick="() => showNewOwnerPassword = !showNewOwnerPassword">@(showNewOwnerPassword ? "Hide" : "Show")</button></div></label>
+                        <label>New password<div class="password-field"><input id="new-owner-password" @bind="newOwnerPassword" type="@(showNewOwnerPassword ? "text" : "password")" autocomplete="new-password" required minlength="8" maxlength="200" /><button class="password-toggle" type="button" aria-controls="new-owner-password" aria-label="@(showNewOwnerPassword ? "Hide new password" : "Show new password")" aria-pressed="@(showNewOwnerPassword ? "true" : "false")" title="@(showNewOwnerPassword ? "Hide new password" : "Show new password")" @onclick="() => showNewOwnerPassword = !showNewOwnerPassword"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label>
                         <button class="primary-button" type="submit" disabled="@isAccountSaving">Save admin login</button>
                     </form>
                 </div>
@@ -393,7 +393,7 @@
                         <form class="knowledge-form" @onsubmit="CreateStaffAccountAsync" @onsubmit:preventDefault="true">
                             <h3>Create a staff account</h3>
                             <label>Staff username<input @bind="newStaffUsername" autocomplete="off" required minlength="3" maxlength="100" /></label>
-                            <label>Temporary password<div class="password-field"><input id="new-staff-password" @bind="newStaffPassword" type="@(showNewStaffPassword ? "text" : "password")" autocomplete="new-password" required minlength="8" maxlength="200" /><button class="password-toggle" type="button" aria-controls="new-staff-password" aria-label="@(showNewStaffPassword ? "Hide temporary password" : "Show temporary password")" aria-pressed="@(showNewStaffPassword ? "true" : "false")" @onclick="() => showNewStaffPassword = !showNewStaffPassword">@(showNewStaffPassword ? "Hide" : "Show")</button></div></label>
+                            <label>Temporary password<div class="password-field"><input id="new-staff-password" @bind="newStaffPassword" type="@(showNewStaffPassword ? "text" : "password")" autocomplete="new-password" required minlength="8" maxlength="200" /><button class="password-toggle" type="button" aria-controls="new-staff-password" aria-label="@(showNewStaffPassword ? "Hide temporary password" : "Show temporary password")" aria-pressed="@(showNewStaffPassword ? "true" : "false")" title="@(showNewStaffPassword ? "Hide temporary password" : "Show temporary password")" @onclick="() => showNewStaffPassword = !showNewStaffPassword"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label>
                             <small>Give the staff member their login privately. They should use a unique password.</small>
                             <button class="primary-button" type="submit" disabled="@isAccountSaving">Create staff account</button>
                         </form>

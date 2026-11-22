@@ -76,9 +76,11 @@ button { cursor: pointer; }
 .login-card input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #b8b5aa; border-radius: 4px; background: #fffefa; }
 .password-field { display: flex; align-items: stretch; }
 .password-field input { flex: 1; min-width: 0; border-radius: 4px 0 0 4px; }
-.password-toggle { min-width: 64px; border: 1px solid #b8b5aa; border-left: 0; border-radius: 0 4px 4px 0; background: #f1eee5; color: #29483e; cursor: pointer; }
+.password-toggle { display: grid; place-items: center; flex: 0 0 44px; min-width: 44px; min-height: 44px; padding: 10px; border: 1px solid #b8b5aa; border-left: 0; border-radius: 0 4px 4px 0; background: #f1eee5; color: #29483e; cursor: pointer; }
 .password-toggle:hover { background: #e8e1d4; }
 .password-toggle:focus-visible { outline: 2px solid #b98d53; outline-offset: 2px; }
+.password-visibility-icon { display: block; width: 22px; height: 22px; background: currentColor; -webkit-mask: url('/images/eye-hidden.svg') center / contain no-repeat; mask: url('/images/eye-hidden.svg') center / contain no-repeat; }
+.password-toggle[aria-pressed="true"] .password-visibility-icon { -webkit-mask-image: url('/images/eye-visible.svg'); mask-image: url('/images/eye-visible.svg'); }
 .login-card .error { padding: 10px 12px; border-left: 3px solid #a53c32; background: #f7e8e4; color: #702b25; }
 
 .welcome {

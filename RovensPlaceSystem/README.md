@@ -2,7 +2,9 @@
 
 This repository contains the alpha build of the **Web-Based Resort Reservation and Management System with AI-Assisted Guest Inquiry for Roven's Place Resort**. It is a web application for public resort information, reservation requests, staff reservation handling, and guest questions.
 
-**Implementation reference updated: 10 November 2026.** Chapter-writing chats should use this README together with the current source code when describing implemented features. Keep the school's prescribed chapter structure and formatting. A working feature or a developer check does not establish survey results, client acceptance, or production readiness; describe those only from the actual research records.
+**Implementation reference updated: 22 November 2026.** Chapter-writing chats should use this README together with the current source code when describing implemented features. Keep the school's prescribed chapter structure and formatting. A working feature or a developer check does not establish survey results, client acceptance, or production readiness; describe those only from the actual research records.
+
+UI changes for preview review: the **Request this stay** buttons use the existing solid green primary-button style, and password visibility controls use eye icons on sign-in and account-management forms. These visual changes do not change reservations, credentials, permissions, or the database schema. Publishing these UI changes to the main website requires the user's explicit approval.
 
 ## Technology and deployment
 

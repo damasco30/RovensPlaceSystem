@@ -238,10 +238,9 @@ namespace RovensPlaceSystem.Services
             await _database.SaveChangesAsync(cancellationToken);
             return true;
         }
-        public async Task<List<Reservation>> GetReservationsAsync(bool archivedOnly = false)
+        public async Task<List<Reservation>> GetDeskReservationsAsync()
         {
-            return await _database.Reservations
-                .Where(reservation => reservation.IsArchived == archivedOnly)
+            return await _database.Reservations.AsNoTracking()
                 .Include(reservation => reservation.AccommodationType)
                 .Include(reservation => reservation.AccommodationUnit)
                 .Include(reservation => reservation.UnitAssignments)

@@ -7,3 +7,14 @@ export function showForm(form) {
         block: "start"
     });
 }
+
+export function showNotice(dialog, focusTarget) {
+    if (!dialog?.isConnected || dialog.open) return;
+
+    dialog.addEventListener("close", () => {
+        if (document.activeElement === document.body) {
+            document.querySelector(focusTarget)?.focus();
+        }
+    }, { once: true });
+    dialog.showModal();
+}

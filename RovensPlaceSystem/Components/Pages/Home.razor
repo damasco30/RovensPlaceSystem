@@ -149,13 +149,16 @@
                         {
                             <p class="notice">This request includes @reservationUnitsNeeded rooms to fit your group.</p>
                         }
-                        <div class="button-row"><button class="primary-button" type="submit">Send reservation request</button><button class="secondary-button" type="button" @onclick="CancelReservation">Cancel</button></div>
+                        <div class="button-row">
+                            <button class="primary-button" type="submit" disabled="@isSubmittingReservation">@(isSubmittingReservation ? "Sending…" : "Send reservation request")</button>
+                            <button class="secondary-button" type="button" disabled="@isSubmittingReservation" @onclick="CancelReservation">Cancel</button>
+                        </div>
                     </form>
                 </section>
             }
             @if (!string.IsNullOrWhiteSpace(formMessage))
             {
-                <p class="notice" role="status">@formMessage</p>
+                <p id="reservation-form-message" class="notice" role="status" tabindex="-1">@formMessage</p>
             }
         </section>
     }
@@ -275,7 +278,7 @@
                 <section class="request-details @(selectedRequest is null ? "request-details-empty" : null)" aria-labelledby="request-details-title">
                     @if (selectedRequest is null)
                     {
-                        <h2 id="request-details-title">Request details</h2>
+                        <h2 id="request-details-title" tabindex="-1">Request details</h2>
                         <p>Select a request to see its details and actions.</p>
                     }
                     else
@@ -582,16 +585,20 @@
     </section></div>
 }
 
-@if (showReservationStatusNotice && currentPage == "staff")
-{
-    <div class="modal-backdrop">
-        <section class="capacity-dialog" role="dialog" aria-modal="true" aria-labelledby="reservation-status-title">
-            <h2 id="reservation-status-title">@(reservationStatusError ? "Status could not be saved" : "Reservation status")</h2>
-            <p role="status">@staffMessage</p>
-            <button class="primary-button" type="button" @onclick="() => showReservationStatusNotice = false">Close</button>
-        </section>
-    </div>
-}
+<dialog class="reservation-notification @(reservationNotice?.IsError == true ? "reservation-notification-error" : null)"
+        aria-labelledby="reservation-notification-title" aria-describedby="reservation-notification-message" @ref="reservationNotification">
+    @if (reservationNotice is not null)
+    {
+        <div class="reservation-notification-heading">
+            <span class="reservation-notification-icon" aria-hidden="true">@(reservationNotice.IsError ? "!" : "✓")</span>
+            <h2 id="reservation-notification-title">@reservationNotice.Title</h2>
+        </div>
+        <p id="reservation-notification-message">@reservationNotice.Message</p>
+        <form method="dialog">
+            <button class="primary-button" type="submit" autofocus>Close</button>
+        </form>
+    }
+</dialog>
 
 <footer class="site-footer">
     <div class="footer-main">
@@ -674,8 +681,13 @@
     private string formMessage = "";
     private string staffMessage = "";
     private bool showReservationForm;
+    private bool isSubmittingReservation;
     private bool scrollToReservationForm;
     private ElementReference reservationForm;
+    private ElementReference reservationNotification;
+    private ReservationNotice? reservationNotice;
+    private bool openReservationNotice;
+    private sealed record ReservationNotice(string Title, string Message, bool IsError);
     private IJSObjectReference? reservationNavigation;
     private bool showCapacityNotice;
     private bool canRequestTwoUnits;
@@ -717,7 +729,6 @@
     private readonly Dictionary<int, string> pendingReservationStatuses = new();
     private int? savingReservationId;
     private bool reservationStatusError;
-    private bool showReservationStatusNotice;
     private bool stayActionBusy;
     private int? pendingStayActionId;
     private string stayActionKind = "";
@@ -1196,6 +1207,14 @@
                 await requestDetailsHeading.FocusAsync();
         }
 
+        if (openReservationNotice)
+        {
+            openReservationNotice = false;
+            var focusTarget = currentPage == "staff" ? "#request-details-title" : "#reservation-form-message";
+            reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+            await reservationNavigation.InvokeVoidAsync("showNotice", reservationNotification, focusTarget);
+        }
+
         if (!scrollToReservationForm) return;
         scrollToReservationForm = false;
         if (currentPage != "availability" || !showReservationForm) return;
@@ -1213,6 +1232,7 @@
 
     private async Task StartReservationAsync(string stayId)
     {
+        if (isSubmittingReservation) return;
         showReservationForm = false;
         showCapacityNotice = false;
         capacityNoticeMessage = "";
@@ -1345,6 +1365,7 @@
 
     private async Task SubmitReservation()
     {
+        if (isSubmittingReservation || !showReservationForm) return;
         if (!ValidGuestCount()) { formMessage = "For groups of 16 or more, enter the exact number of guests."; return; }
         if (!ValidDates()) { formMessage = "Enter a valid check-in and check-out date."; return; }
         var stay = AccommodationCatalog.Stays.FirstOrDefault(s => s.Id == selectedStayId);
@@ -1365,32 +1386,61 @@
             Status = "Pending"
         };
 
-        List<string> assignedUnitCodes = [];
-        if (accommodationTypeId is 1 or 2 or 3)
+        isSubmittingReservation = true;
+        try
         {
-            var assignedCodes = await ReservationService.TryAddReservationWithUnitsAsync(databaseReservation, reservationUnitsNeeded);
-            if (assignedCodes is null)
+            List<string> assignedUnitCodes = [];
+            if (accommodationTypeId is 1 or 2 or 3)
             {
-                formMessage = "The room availability changed while you were sending the request. Please choose another room or contact the resort.";
-                showReservationForm = false;
-                return;
+                var assignedCodes = await ReservationService.TryAddReservationWithUnitsAsync(databaseReservation, reservationUnitsNeeded);
+                if (assignedCodes is null)
+                {
+                    formMessage = "The room availability changed while you were sending the request. Please choose another room or contact the resort.";
+                    showReservationForm = false;
+                    if (currentPage == "availability")
+                        ShowReservationNotice("Room no longer available", formMessage, isError: true);
+                    return;
+                }
+                assignedUnitCodes = assignedCodes;
             }
-            assignedUnitCodes = assignedCodes;
-        }
-        else
-        {
-            await ReservationService.AddReservationAsync(databaseReservation);
-        }
+            else
+            {
+                await ReservationService.AddReservationAsync(databaseReservation);
+            }
 
-        reservations.Add(new Reservation(guestName.Trim(), guestContact.Trim(), guestCount, stay.Id, stay.Name, checkIn, checkOut, "Pending")
+            reservations.Add(new Reservation(databaseReservation.GuestName, databaseReservation.ContactNumber, databaseReservation.GuestCount,
+                stay.Id, stay.Name, checkIn, checkOut, "Pending")
+            {
+                Id = databaseReservation.Id,
+                AssignedUnitCodes = string.Join(", ", assignedUnitCodes),
+                CreatedAtUtc = databaseReservation.CreatedAtUtc
+            });
+            const string followUp = "Resort staff will contact you by call or text to let you know whether it has been approved or declined. Your booking is not confirmed until approved.";
+            formMessage = $"Your reservation request has been submitted successfully. {followUp}";
+            guestName = "";
+            guestContact = "";
+            showReservationForm = false;
+            showCapacityNotice = false;
+            if (currentPage == "availability")
+                ShowReservationNotice("Reservation request submitted", followUp);
+        }
+        catch (Exception exception)
         {
-            Id = databaseReservation.Id,
-            AssignedUnitCodes = string.Join(", ", assignedUnitCodes),
-            CreatedAtUtc = databaseReservation.CreatedAtUtc
-        });
-        formMessage = "Your reservation request has been submitted successfully. Resort staff will contact you by call or text to let you know whether it has been approved or declined. Your booking is not confirmed until approved.";
-        guestName = ""; guestContact = ""; showReservationForm = false;
-        showCapacityNotice = false;
+            Logger.LogError(exception, "Could not confirm the reservation submission");
+            formMessage = "We couldn’t confirm whether your request was received. Please contact the resort before trying again.";
+            if (currentPage == "availability")
+                ShowReservationNotice("Could not confirm submission", formMessage, isError: true);
+        }
+        finally
+        {
+            isSubmittingReservation = false;
+        }
+    }
+
+    private void ShowReservationNotice(string title, string message, bool isError = false)
+    {
+        reservationNotice = new ReservationNotice(title, message, isError);
+        openReservationNotice = true;
     }
 
     private void CancelReservation() { showReservationForm = false; formMessage = ""; }
@@ -1418,54 +1468,62 @@
     private async Task SaveReservationStatusAsync(Reservation reservation)
     {
         if (savingReservationId.HasValue || stayActionBusy || isArchivingReservation) return;
+        var newStatus = SelectedReservationStatus(reservation);
+        if (newStatus == reservation.Status) return;
         reservationStatusError = false;
         savingReservationId = reservation.Id;
-        showReservationStatusNotice = false;
         staffMessage = "Saving reservation status…";
         try
         {
-        if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
-        var newStatus = SelectedReservationStatus(reservation);
-        if (newStatus == reservation.Status)
-        {
-            staffMessage = $"This request is already {reservation.Status}. Choose a different status, then click Confirm to save it.";
-            return;
-        }
-        if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
-        {
-            staffMessage = "Choose a valid reservation status.";
-            return;
-        }
+            if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) { GoStaffLogin(); return; }
+            if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
+            {
+                staffMessage = "Choose a valid reservation status.";
+                return;
+            }
 
-        var saved = await ReservationService.UpdateReservationStatusAsync(
-            reservation.Id,
-            newStatus);
+            if (!await ReservationService.UpdateReservationStatusAsync(reservation.Id, newStatus))
+            {
+                reservationStatusError = true;
+                staffMessage = newStatus == "Approved"
+                    ? "The assigned room is unavailable or cannot fit the group for those dates. Review the room assignment and dates."
+                    : "Could not find that reservation. Refresh the desk and try again.";
+                if (currentPage == "staff")
+                    ShowReservationNotice(newStatus == "Approved" ? "Could not approve request" : "Could not save status", staffMessage, isError: true);
+                return;
+            }
 
-        if (!saved)
-        {
-            reservationStatusError = true;
-            staffMessage = newStatus == "Approved"
-                ? "Could not approve this request: its assigned room is unavailable or cannot fit the group for those dates. Review the room assignment and dates."
-                : "Could not find that reservation in the database. Reopen the staff desk and try again.";
-            return;
-        }
-
-        reservation.Status = newStatus;
-        pendingReservationStatuses.Remove(reservation.Id);
-        await LoadStaffDeskAsync();
-        FollowUpdatedRequest(reservation.Id);
-        staffMessage = $"Reservation status saved as {newStatus}.";
+            reservation.Status = newStatus;
+            pendingReservationStatuses.Remove(reservation.Id);
+            await LoadStaffDeskAsync();
+            FollowUpdatedRequest(reservation.Id);
+            staffMessage = $"Request #{reservation.Id} was saved as {newStatus}.";
+            if (currentPage == "staff")
+            {
+                switch (newStatus)
+                {
+                    case "Approved":
+                    case "Declined":
+                        var decision = newStatus.ToLowerInvariant();
+                        ShowReservationNotice($"Request {decision}", $"Request #{reservation.Id} was {decision}. Call or text the guest to let them know.");
+                        break;
+                    default:
+                        ShowReservationNotice("Reservation status saved", staffMessage);
+                        break;
+                }
+            }
         }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Could not save status for reservation {ReservationId}", reservation.Id);
             reservationStatusError = true;
-            staffMessage = "Could not save the reservation status. Refresh the staff desk to check its current status, then try again.";
+            staffMessage = "Refresh the reservation desk to check the current status before trying again.";
+            if (currentPage == "staff")
+                ShowReservationNotice("Could not verify reservation status", staffMessage, isError: true);
         }
         finally
         {
             savingReservationId = null;
-            showReservationStatusNotice = currentPage == "staff";
         }
     }
 
@@ -1480,7 +1538,6 @@
         stayActionPrompt = checkout
             ? "Confirm that the guest has left. The actual checkout time will be saved separately from the original booking dates. This completes the reservation and marks all assigned rooms as needing cleaning. Once marked ready, rooms can be offered again subject to other bookings and maintenance."
             : "Confirm that the guest has arrived and the assigned rooms are ready for their stay.";
-        showReservationStatusNotice = false;
     }
 
     private void PrepareRoomReady(AccommodationUnit room)
@@ -1489,13 +1546,13 @@
         stayActionKind = "ready";
         stayActionTitle = $"Mark {room.UnitCode} ready";
         stayActionPrompt = "Confirm that cleaning is finished and the room is ready. Existing bookings and maintenance will still be respected.";
-        showReservationStatusNotice = false;
     }
 
     private async Task ConfirmStayActionAsync()
     {
         if (stayActionBusy || savingReservationId.HasValue || isArchivingReservation || !pendingStayActionId.HasValue) return;
         stayActionBusy = true;
+        staffMessage = "";
         try
         {
             if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
@@ -1535,7 +1592,8 @@
         {
             stayActionBusy = false;
             pendingStayActionId = null;
-            showReservationStatusNotice = currentPage == "staff";
+            if (currentPage == "staff" && !string.IsNullOrWhiteSpace(staffMessage))
+                ShowReservationNotice(reservationStatusError ? "Could not verify stay update" : "Stay update saved", staffMessage, reservationStatusError);
         }
     }
 

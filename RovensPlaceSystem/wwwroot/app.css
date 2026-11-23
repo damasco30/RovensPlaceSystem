@@ -372,6 +372,35 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .capacity-notice-close { flex-shrink: 0; min-height: 44px; padding: 6px 12px; border: 1px solid #173d35; border-radius: 4px; background: #fffefa; color: #173d35; font-weight: 700; }
 .capacity-notice-close:hover { background: #edf0e8; }
 .capacity-notice-close:focus-visible { outline: 3px solid #b58953; outline-offset: 2px; }
+.reservation-notification {
+    width: min(460px, calc(100% - 32px));
+    max-height: calc(100dvh - 32px);
+    padding: clamp(18px, 5vw, 28px);
+    border: 1px solid #dedbd0;
+    border-radius: 10px;
+    background: #fffefa;
+    color: #173d35;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .28);
+}
+.reservation-notification::backdrop { background: rgba(20, 35, 30, .66); }
+.reservation-notification-heading { display: flex; align-items: center; gap: 12px; }
+.reservation-notification-icon {
+    display: grid;
+    place-items: center;
+    flex: 0 0 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: #e3f3e7;
+    color: #205b35;
+    font-size: 22px;
+    font-weight: 700;
+}
+.reservation-notification-error .reservation-notification-icon { background: #fde9e7; color: #922e2b; }
+.reservation-notification h2 { margin: 0; font-size: clamp(20px, 5vw, 25px); line-height: 1.25; }
+.reservation-notification p { margin: 16px 0 20px; color: #344c43; }
+.reservation-notification form { display: flex; justify-content: flex-end; }
+.reservation-notification button { min-height: 44px; min-width: 88px; }
+.form-card .button-row button:disabled { opacity: .65; cursor: wait; }
 .maintenance-section { margin-bottom: 34px; }
 .maintenance-toggle { margin-top: 24px; }
 .maintenance-toggle + .maintenance-section { margin-top: 18px; }

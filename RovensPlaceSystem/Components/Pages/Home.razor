@@ -216,7 +216,7 @@
                 var visibleRequests = GetVisibleRequests();
                 var selectedRequest = visibleRequests.FirstOrDefault(request => request.Id == selectedRequestId);
                 var pendingCount = reservations.Count(request => !request.IsArchived && request.Status == "Pending");
-                var deskBusy = savingReservationId.HasValue || stayActionBusy || isArchivingReservation;
+                var deskBusy = savingReservationId.HasValue || stayActionBusy || isArchivingReservation || loadingRoomAssignment;
                 var today = DateOnly.FromDateTime(ReservationService.ManilaNow);
             }
             <nav class="request-tabs" aria-label="Reservation lists">
@@ -267,7 +267,7 @@
                                     </div>
                                     <button class="@(isSelected || request.Status == "Pending" && !request.IsArchived ? "primary-button" : "secondary-button")"
                                             type="button" aria-expanded="@(isSelected ? "true" : "false")" aria-controls="request-details"
-                                            disabled="@deskBusy" @onclick="() => ToggleRequestDetails(request.Id)">
+                                            disabled="@deskBusy" @onclick="() => ToggleRequestDetailsAsync(request)">
                                         @(isSelected ? "Hide details" : request.Status == "Pending" && !request.IsArchived ? "Review request" : "View request")<span class="request-sr-only"> for @request.GuestName, request @request.Id</span>
                                     </button>
                                 </li>
@@ -302,7 +302,7 @@
                             <dt>Group size</dt><dd>@selectedRequest.GuestCount</dd>
                             @if (!string.IsNullOrWhiteSpace(selectedRequest.AssignedUnitCodes))
                             {
-                                <dt>Assigned rooms</dt><dd>@selectedRequest.AssignedUnitCodes</dd>
+                                <dt>@(selectedRequest.Status == "Pending" ? "Held rooms" : "Assigned rooms")</dt><dd>@selectedRequest.AssignedUnitCodes</dd>
                             }
                             @if (selectedRequest.CheckedInAtUtc is DateTime checkedIn)
                             {
@@ -331,7 +331,11 @@
                             @if (!selectedRequest.CheckedInAtUtc.HasValue && !selectedRequest.CheckedOutAtUtc.HasValue)
                             {
                                 var selectedStatus = SelectedReservationStatus(selectedRequest);
-                                <div class="request-status-editor">
+                                var showRoomPicker = NeedsRoomSelection(selectedRequest, selectedStatus);
+                                var draftRooms = draftRoomIds.GetValueOrDefault(selectedRequest.Id);
+                                var oneRoomFits = AssignmentAllowsSingleRoom(selectedRequest);
+                                var chosenCapacity = ChosenRoomCapacity(selectedRequest, draftRooms);
+                                <div class="request-status-editor @(showRoomPicker ? "with-room-picker" : null)">
                                     <label for="desk-request-status">Change status
                                         <select id="desk-request-status" @key="selectedRequest.Id" value="@selectedStatus"
                                                 disabled="@deskBusy" @onchange="e => SelectReservationStatus(selectedRequest, e)">
@@ -342,9 +346,53 @@
                                             <option disabled>Completed</option>
                                         </select>
                                     </label>
+                                    @if (showRoomPicker)
+                                    {
+                                        <fieldset class="room-assignment" disabled="@deskBusy">
+                                            <legend>@(oneRoomFits ? "Assign a room" : "Assign rooms")</legend>
+                                            @if (loadingRoomAssignment)
+                                            {
+                                                <p role="status">Checking rooms for these dates…</p>
+                                            }
+                                            else if (!string.IsNullOrWhiteSpace(roomAssignmentProblem))
+                                            {
+                                                <p class="error" role="status">@roomAssignmentProblem</p>
+                                                <button class="secondary-button" type="button" @onclick="() => LoadRoomAssignmentAsync(selectedRequest)">Reload rooms</button>
+                                            }
+                                            else if (roomAssignmentRequestId == selectedRequest.Id)
+                                            {
+                                                @foreach (var option in roomAssignmentOptions)
+                                                {
+                                                    var reason = RoomSelectionBlockReason(selectedRequest, option, oneRoomFits);
+                                                    <label class="room-assignment-option" @key="option.Id">
+                                                        <input type="@(oneRoomFits ? "radio" : "checkbox")" name="approval-room" value="@option.Id"
+                                                               checked="@(draftRooms?.Contains(option.Id) == true)" disabled="@(reason is not null)"
+                                                               @onchange="() => ToggleRoomAssignment(selectedRequest.Id, option.Id, oneRoomFits)" />
+                                                        <span><strong>@option.UnitCode</strong><small>@(reason ?? (option.HeldForRequest ? "Held for this request" : "Available"))</small></span>
+                                                        @if (option.MaximumGuests is int maximum)
+                                                        {
+                                                            <small>Up to @maximum guests</small>
+                                                        }
+                                                    </label>
+                                                }
+                                                @if (roomAssignmentOptions.Count == 0)
+                                                {
+                                                    <p>No active guest rooms were found for this request.</p>
+                                                }
+                                                else
+                                                {
+                                                    var chosenCodes = string.Join(", ", roomAssignmentOptions.Where(option => draftRooms?.Contains(option.Id) == true).Select(option => option.UnitCode));
+                                                    <p class="room-assignment-capacity" role="status">
+                                                        @(chosenCodes.Length == 0 ? "Select an available room." : $"Selected: {chosenCodes}.")
+                                                        Capacity: @chosenCapacity for @selectedRequest.GuestCount @(selectedRequest.GuestCount == 1 ? "guest" : "guests").
+                                                    </p>
+                                                }
+                                            }
+                                        </fieldset>
+                                    }
                                     <button class="primary-button reservation-confirm" type="button"
-                                            disabled="@(deskBusy || selectedStatus == selectedRequest.Status)"
-                                            @onclick="() => SaveReservationStatusAsync(selectedRequest)">@(savingReservationId == selectedRequest.Id ? "Saving…" : "Confirm")</button>
+                                            disabled="@(deskBusy || selectedStatus == selectedRequest.Status || showRoomPicker && chosenCapacity < selectedRequest.GuestCount)"
+                                            @onclick="() => SaveReservationStatusAsync(selectedRequest)">@(savingReservationId == selectedRequest.Id ? "Saving…" : showRoomPicker ? "Confirm approval" : "Confirm")</button>
                                 </div>
                                 @if (selectedStatus != selectedRequest.Status)
                                 {
@@ -747,6 +795,11 @@
     private ElementReference requestDetailsHeading;
     private bool isArchivingReservation;
     private readonly Dictionary<int, string> pendingReservationStatuses = new();
+    private readonly Dictionary<int, HashSet<int>> draftRoomIds = new();
+    private List<ReservationService.RoomAssignmentOption> roomAssignmentOptions = [];
+    private int? roomAssignmentRequestId;
+    private bool loadingRoomAssignment;
+    private string roomAssignmentProblem = "";
     private int? savingReservationId;
     private bool reservationStatusError;
     private bool stayActionBusy;
@@ -891,6 +944,10 @@
         }
 
         pendingReservationStatuses.Clear();
+        draftRoomIds.Clear();
+        roomAssignmentOptions = [];
+        roomAssignmentRequestId = null;
+        roomAssignmentProblem = "";
         var savedReservations = await ReservationService.GetDeskReservationsAsync();
         occupiedRoomIds = savedReservations.Where(item => !item.IsArchived && item.CheckedInAtUtc.HasValue && !item.CheckedOutAtUtc.HasValue)
             .SelectMany(item => item.UnitAssignments.Select(assignment => assignment.AccommodationUnitId)
@@ -1153,11 +1210,13 @@
         staffMessage = "";
     }
 
-    private void ToggleRequestDetails(int requestId)
+    private async Task ToggleRequestDetailsAsync(Reservation request)
     {
-        selectedRequestId = selectedRequestId == requestId ? null : requestId;
+        selectedRequestId = selectedRequestId == request.Id ? null : request.Id;
         staffMessage = "";
         focusRequestDetails = selectedRequestId.HasValue;
+        if (selectedRequestId.HasValue && NeedsRoomSelection(request, SelectedReservationStatus(request)))
+            await LoadRoomAssignmentAsync(request);
     }
 
     private List<Reservation> GetVisibleRequests()
@@ -1494,7 +1553,58 @@
             ? selectedStatus
             : reservation.Status;
 
-    private void SelectReservationStatus(Reservation reservation, ChangeEventArgs args)
+    private static bool NeedsRoomSelection(Reservation reservation, string status) =>
+        status == "Approved" && reservation.Status != "Approved" && GetAccommodationTypeId(reservation.StayId) is 1 or 2 or 3;
+
+    private bool AssignmentAllowsSingleRoom(Reservation reservation) =>
+        roomAssignmentRequestId == reservation.Id && roomAssignmentOptions.Any(option =>
+            option.UnavailableReason is null && (option.MaximumGuests ?? reservation.GuestCount) >= reservation.GuestCount);
+
+    private static string? RoomSelectionBlockReason(Reservation reservation, ReservationService.RoomAssignmentOption option, bool oneRoomFits) =>
+        option.UnavailableReason ?? (oneRoomFits && option.MaximumGuests < reservation.GuestCount ? "This room is too small for the group" : null);
+
+    private int ChosenRoomCapacity(Reservation reservation, HashSet<int>? chosen) =>
+        roomAssignmentRequestId != reservation.Id || chosen is null ? 0 : roomAssignmentOptions
+            .Where(option => option.UnavailableReason is null && chosen.Contains(option.Id))
+            .Sum(option => option.MaximumGuests ?? reservation.GuestCount);
+
+    private async Task LoadRoomAssignmentAsync(Reservation reservation)
+    {
+        if (loadingRoomAssignment || !isStaffUser) return;
+        loadingRoomAssignment = true;
+        roomAssignmentRequestId = reservation.Id;
+        roomAssignmentOptions = [];
+        roomAssignmentProblem = "";
+        try
+        {
+            if (!await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
+            roomAssignmentOptions = await ReservationService.GetRoomAssignmentOptionsAsync(reservation.Id);
+            var oneRoomFits = AssignmentAllowsSingleRoom(reservation);
+            var previousDraft = draftRoomIds.GetValueOrDefault(reservation.Id);
+            draftRoomIds[reservation.Id] = roomAssignmentOptions.Where(option =>
+                    RoomSelectionBlockReason(reservation, option, oneRoomFits) is null &&
+                    (previousDraft?.Contains(option.Id) ?? option.HeldForRequest))
+                .Select(option => option.Id).Take(oneRoomFits ? 1 : int.MaxValue).ToHashSet();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load room options for reservation {ReservationId}", reservation.Id);
+            roomAssignmentProblem = "Could not check room availability. Reload rooms before approving.";
+        }
+        finally
+        {
+            loadingRoomAssignment = false;
+        }
+    }
+
+    private void ToggleRoomAssignment(int requestId, int unitId, bool oneRoomFits)
+    {
+        if (requestId != roomAssignmentRequestId || !draftRoomIds.TryGetValue(requestId, out var chosen)) return;
+        if (oneRoomFits) chosen.Clear();
+        if (!chosen.Add(unitId)) chosen.Remove(unitId);
+    }
+
+    private async Task SelectReservationStatus(Reservation reservation, ChangeEventArgs args)
     {
         var newStatus = args.Value?.ToString() ?? reservation.Status;
         if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
@@ -1508,13 +1618,23 @@
         staffMessage = newStatus == reservation.Status
             ? "The request is unchanged. Choose a different status to make an update."
             : $"Status set to {newStatus}. Select Confirm to save this change.";
+
+        if (NeedsRoomSelection(reservation, newStatus))
+        {
+            staffMessage = "";
+            await LoadRoomAssignmentAsync(reservation);
+        }
     }
 
     private async Task SaveReservationStatusAsync(Reservation reservation)
     {
-        if (savingReservationId.HasValue || stayActionBusy || isArchivingReservation) return;
+        if (savingReservationId.HasValue || stayActionBusy || isArchivingReservation || loadingRoomAssignment) return;
         var newStatus = SelectedReservationStatus(reservation);
         if (newStatus == reservation.Status) return;
+        var needsRoomSelection = NeedsRoomSelection(reservation, newStatus);
+        var draftRooms = needsRoomSelection ? draftRoomIds.GetValueOrDefault(reservation.Id) : null;
+        if (needsRoomSelection && ChosenRoomCapacity(reservation, draftRooms) < reservation.GuestCount) return;
+        var chosenRooms = draftRooms?.ToArray();
         reservationStatusError = false;
         savingReservationId = reservation.Id;
         staffMessage = "Saving reservation status…";
@@ -1527,12 +1647,14 @@
                 return;
             }
 
-            if (!await ReservationService.UpdateReservationStatusAsync(reservation.Id, newStatus))
+            if (!await ReservationService.UpdateReservationStatusAsync(reservation.Id, newStatus, chosenRooms, reservation.Status))
             {
                 reservationStatusError = true;
-                staffMessage = newStatus == "Approved"
-                    ? "The assigned room is unavailable or cannot fit the group for those dates. Review the room assignment and dates."
-                    : "Could not find that reservation. Refresh the desk and try again.";
+                if (needsRoomSelection)
+                    await LoadRoomAssignmentAsync(reservation);
+                staffMessage = needsRoomSelection
+                    ? "The request or room availability changed. Review the latest room options and confirm again."
+                    : "The request could not be updated. Refresh the desk to check its current status.";
                 if (currentPage == "staff")
                     ShowReservationNotice(newStatus == "Approved" ? "Could not approve request" : "Could not save status", staffMessage, isError: true);
                 return;

@@ -7,6 +7,8 @@ namespace RovensPlaceSystem.Services
 {
     public class ReservationService : IGuestAvailabilityLookup
     {
+        public sealed record RoomAssignmentOption(int Id, string UnitCode, int? MaximumGuests, bool HeldForRequest, string? UnavailableReason);
+
         private readonly RovensPlaceDbContext _database;
 
         public ReservationService(RovensPlaceDbContext database)
@@ -54,22 +56,32 @@ namespace RovensPlaceSystem.Services
             int? excludedReservationId = null,
             CancellationToken cancellationToken = default)
         {
+            var (units, blocked) = await GetUnitAvailabilityAsync(accommodationTypeId, checkIn, checkOut,
+                excludedReservationId, forAssignment: false, cancellationToken);
+            return units.Where(unit => !blocked.ContainsKey(unit.Id)).ToList();
+        }
+
+        private async Task<(List<AccommodationUnit> Units, Dictionary<int, string> Blocked)> GetUnitAvailabilityAsync(
+            int accommodationTypeId, DateOnly checkIn, DateOnly checkOut, int? excludedReservationId,
+            bool forAssignment, CancellationToken cancellationToken = default)
+        {
             if (checkOut <= checkIn || accommodationTypeId is not (1 or 2 or 3))
-                return [];
+                return ([], []);
 
             var units = await _database.AccommodationUnits.AsNoTracking()
                 .Where(unit => unit.AccommodationTypeId == accommodationTypeId && unit.IsActive)
                 .OrderBy(unit => unit.UnitCode)
                 .ToListAsync(cancellationToken);
             if (units.Count == 0)
-                return [];
+                return (units, []);
 
             var today = DateOnly.FromDateTime(ManilaNow);
-            var overdueGuests = await _database.Reservations.AsNoTracking()
+            var blockCurrentOccupants = forAssignment && checkIn <= today;
+            var checkedInGuests = await _database.Reservations.AsNoTracking()
                 .Include(item => item.UnitAssignments)
                 .Where(item => item.AccommodationTypeId == accommodationTypeId &&
                     item.CheckedInAtUtc != null && item.CheckedOutAtUtc == null &&
-                    item.CheckOutDate <= today &&
+                    (blockCurrentOccupants || item.CheckOutDate <= today) &&
                     (!excludedReservationId.HasValue || item.Id != excludedReservationId.Value))
                 .ToListAsync(cancellationToken);
 
@@ -85,16 +97,19 @@ namespace RovensPlaceSystem.Services
                     item.StartDate < checkOut && item.EndDate > checkIn)
                 .ToListAsync(cancellationToken);
 
-            var blockedUnitIds = maintenance.Select(item => item.AccommodationUnitId).ToHashSet();
-            blockedUnitIds.UnionWith(units.Where(unit => unit.NeedsCleaning).Select(unit => unit.Id));
-            foreach (var guest in overdueGuests.Where(item => IsCheckoutOverdue(item.CheckOutDate)))
-                blockedUnitIds.UnionWith(AssignedUnitIds(guest));
+            var blocked = new Dictionary<int, string>();
+            foreach (var guest in checkedInGuests.Where(item => blockCurrentOccupants || IsCheckoutOverdue(item.CheckOutDate)))
+                foreach (var id in AssignedUnitIds(guest))
+                    blocked.TryAdd(id, "Occupied by a checked-in guest");
+            foreach (var item in maintenance)
+                blocked.TryAdd(item.AccommodationUnitId, "Under maintenance during these dates");
+            foreach (var unit in units.Where(unit => unit.NeedsCleaning))
+                blocked.TryAdd(unit.Id, "Cleaning needed");
             foreach (var reservation in activeReservations)
             {
-                if (reservation.AccommodationUnitId.HasValue)
-                    blockedUnitIds.Add(reservation.AccommodationUnitId.Value);
-                foreach (var assignment in reservation.UnitAssignments)
-                    blockedUnitIds.Add(assignment.AccommodationUnitId);
+                var reason = reservation.Status == "Pending" ? "Held for another request" : "Booked for these dates";
+                foreach (var id in AssignedUnitIds(reservation))
+                    blocked.TryAdd(id, reason);
             }
 
             // Older requests were saved before room assignment existed. Reserve the lowest-numbered
@@ -104,23 +119,23 @@ namespace RovensPlaceSystem.Services
                 .OrderBy(reservation => reservation.CheckInDate)
                 .ThenBy(reservation => reservation.Id))
             {
-                var candidates = units.Where(unit => !blockedUnitIds.Contains(unit.Id) &&
+                var candidates = units.Where(unit => !blocked.ContainsKey(unit.Id) &&
                     !maintenance.Any(item => item.AccommodationUnitId == unit.Id &&
                         item.StartDate < legacyRequest.CheckOutDate && item.EndDate > legacyRequest.CheckInDate)).ToList();
                 var coveredGuests = 0;
                 foreach (var unit in candidates)
                 {
-                    blockedUnitIds.Add(unit.Id);
+                    blocked.TryAdd(unit.Id, "Held for an older overlapping request");
                     coveredGuests += unit.MaximumGuests ?? legacyRequest.GuestCount;
                     if (coveredGuests >= legacyRequest.GuestCount)
                         break;
                 }
                 if (coveredGuests < legacyRequest.GuestCount)
                     foreach (var unit in candidates)
-                        blockedUnitIds.Add(unit.Id);
+                        blocked.TryAdd(unit.Id, "Held for an older overlapping request");
             }
 
-            return units.Where(unit => !blockedUnitIds.Contains(unit.Id)).ToList();
+            return (units, blocked);
         }
 
         public async Task<IReadOnlyList<GuestAvailabilityCount>> GetAvailabilityAsync(
@@ -198,6 +213,7 @@ namespace RovensPlaceSystem.Services
             if (maintenance.EndDate <= maintenance.StartDate)
                 return "Choose an end date after the start date.";
 
+            await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             var unit = await _database.AccommodationUnits.AsNoTracking()
                 .SingleOrDefaultAsync(item => item.Id == maintenance.AccommodationUnitId && item.IsActive &&
                     (item.AccommodationTypeId == 1 || item.AccommodationTypeId == 2 || item.AccommodationTypeId == 3), cancellationToken);
@@ -226,6 +242,7 @@ namespace RovensPlaceSystem.Services
 
             _database.UnitMaintenances.Add(maintenance);
             await _database.SaveChangesAsync(cancellationToken);
+            await transaction.CommitAsync(cancellationToken);
             return null;
         }
 
@@ -248,12 +265,28 @@ namespace RovensPlaceSystem.Services
                 .OrderByDescending(reservation => reservation.CreatedAtUtc)
                 .ToListAsync();
         }
-        public async Task<bool> UpdateReservationStatusAsync(int reservationId, string newStatus)
+        public async Task<List<RoomAssignmentOption>> GetRoomAssignmentOptionsAsync(int reservationId)
+        {
+            var reservation = await _database.Reservations.AsNoTracking().Include(item => item.UnitAssignments)
+                .SingleOrDefaultAsync(item => item.Id == reservationId);
+            if (reservation is null || reservation.IsArchived || reservation.CheckedInAtUtc.HasValue || reservation.CheckedOutAtUtc.HasValue)
+                return [];
+
+            var heldIds = AssignedUnitIds(reservation);
+            var (units, blocked) = await GetUnitAvailabilityAsync(reservation.AccommodationTypeId,
+                reservation.CheckInDate, reservation.CheckOutDate, reservation.Id, forAssignment: true);
+            return units.Select(unit => new RoomAssignmentOption(unit.Id, unit.UnitCode, unit.MaximumGuests,
+                heldIds.Contains(unit.Id), blocked.GetValueOrDefault(unit.Id))).ToList();
+        }
+
+        public async Task<bool> UpdateReservationStatusAsync(int reservationId, string newStatus,
+            IReadOnlyCollection<int>? selectedRoomIds = null, string? expectedStatus = null)
         {
             if (newStatus is not ("Pending" or "Approved" or "Declined" or "Cancelled" or "Completed"))
                 return false;
 
             _database.ChangeTracker.Clear();
+            await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable);
             var reservation = await _database.Reservations
                 .Include(item => item.UnitAssignments)
                 .SingleOrDefaultAsync(item => item.Id == reservationId);
@@ -268,6 +301,9 @@ namespace RovensPlaceSystem.Services
                 return false;
             }
 
+            if (expectedStatus is not null && reservation.Status != expectedStatus)
+                return false;
+
             // A physical stay must go through checkout, not a dropdown status change.
             if (reservation.CheckedInAtUtc.HasValue && !reservation.CheckedOutAtUtc.HasValue && newStatus != reservation.Status)
                 return false;
@@ -278,15 +314,13 @@ namespace RovensPlaceSystem.Services
 
             if (newStatus == "Approved" && reservation.AccommodationTypeId is (1 or 2 or 3))
             {
-                var assignedIds = reservation.UnitAssignments.Select(item => item.AccommodationUnitId).ToHashSet();
-                if (reservation.AccommodationUnitId.HasValue)
-                    assignedIds.Add(reservation.AccommodationUnitId.Value);
+                if (selectedRoomIds is not null && (selectedRoomIds.Count == 0 || reservation.CheckedInAtUtc.HasValue))
+                    return false;
 
-                var availableUnits = await GetAvailableUnitsAsync(
-                    reservation.AccommodationTypeId,
-                    reservation.CheckInDate,
-                    reservation.CheckOutDate,
-                    reservation.Id);
+                var assignedIds = selectedRoomIds?.ToHashSet() ?? AssignedUnitIds(reservation);
+                var (units, blocked) = await GetUnitAvailabilityAsync(reservation.AccommodationTypeId,
+                    reservation.CheckInDate, reservation.CheckOutDate, reservation.Id, forAssignment: selectedRoomIds is not null);
+                var availableUnits = units.Where(unit => !blocked.ContainsKey(unit.Id));
                 List<AccommodationUnit> chosenUnits;
                 if (assignedIds.Count == 0)
                 {
@@ -327,6 +361,7 @@ namespace RovensPlaceSystem.Services
 
             reservation.Status = newStatus;
             await _database.SaveChangesAsync();
+            await transaction.CommitAsync();
             return true;
         }
 

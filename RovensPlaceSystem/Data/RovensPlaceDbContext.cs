@@ -20,9 +20,19 @@ public class RovensPlaceDbContext : DbContext
     public DbSet<AssistantKnowledgeEntry> AssistantKnowledgeEntries => Set<AssistantKnowledgeEntry>();
     public DbSet<ResortAccount> ResortAccounts => Set<ResortAccount>();
     public DbSet<DailyIncomeEntry> DailyIncomeEntries => Set<DailyIncomeEntry>();
+    public DbSet<GuestFeedback> GuestFeedbackEntries => Set<GuestFeedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<GuestFeedback>(entity =>
+        {
+            entity.ToTable("GuestFeedback", table =>
+                table.HasCheckConstraint("CK_GuestFeedback_Rating", "\"Rating\" BETWEEN 1 AND 5"));
+            entity.Property(entry => entry.Topic).HasConversion<string>().HasMaxLength(16);
+            entity.Property(entry => entry.Comment).HasMaxLength(500).IsRequired();
+            entity.HasIndex(entry => new { entry.Topic, entry.Id });
+        });
+
         modelBuilder.Entity<DailyIncomeEntry>(entity =>
         {
             entity.ToTable("DailyIncomeEntries");

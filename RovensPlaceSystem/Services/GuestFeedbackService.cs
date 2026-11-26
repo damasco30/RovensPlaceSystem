@@ -1,0 +1,45 @@
+using Microsoft.AspNetCore.Components.Authorization;
+using Microsoft.EntityFrameworkCore;
+using RovensPlaceSystem.Data;
+using RovensPlaceSystem.Models;
+
+namespace RovensPlaceSystem.Services;
+
+public sealed class GuestFeedbackService(IServiceScopeFactory scopeFactory, AuthenticationStateProvider authentication)
+{
+    public const int CommentLimit = 500;
+    public const int PageSize = 20;
+
+    public async Task SubmitAsync(GuestFeedbackTopic topic, int rating, string? comment)
+    {
+        if (!Enum.IsDefined(topic))
+            throw new ArgumentException("Choose Website experience or Resort experience.");
+        if (rating is < 1 or > 5)
+            throw new ArgumentException("Choose an overall rating from 1 to 5.");
+        var text = comment?.Trim() ?? "";
+        if (text.Length > CommentLimit)
+            throw new ArgumentException($"Keep your comment to {CommentLimit} characters or fewer.");
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<RovensPlaceDbContext>();
+        database.GuestFeedbackEntries.Add(new GuestFeedback
+        {
+            Topic = topic,
+            Rating = rating,
+            Comment = text,
+            SubmittedAtUtc = DateTime.UtcNow
+        });
+        await database.SaveChangesAsync();
+    }
+
+    public async Task<List<GuestFeedback>> ReadInboxAsync(GuestFeedbackTopic topic, int? beforeId = null)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var database = scope.ServiceProvider.GetRequiredService<RovensPlaceDbContext>();
+        await AccountService.RequireActiveOwnerAsync(database, (await authentication.GetAuthenticationStateAsync()).User);
+
+        return await database.GuestFeedbackEntries.AsNoTracking()
+            .Where(entry => entry.Topic == topic && (!beforeId.HasValue || entry.Id < beforeId.Value))
+            .OrderByDescending(entry => entry.Id).Take(PageSize + 1).ToListAsync();
+    }
+}

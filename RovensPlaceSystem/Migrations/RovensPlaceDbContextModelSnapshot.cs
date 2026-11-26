@@ -396,6 +396,39 @@ namespace RovensPlaceSystem.Migrations
                     b.ToTable("DailyIncomeEntries", (string)null);
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.GuestFeedback", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Topic", "Id");
+
+                    b.ToTable("GuestFeedback", (string)null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GuestFeedback_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                        });
+                });
+
+
             modelBuilder.Entity("RovensPlaceSystem.Models.PriceChange", b =>
                 {
                     b.Property<int>("Id")

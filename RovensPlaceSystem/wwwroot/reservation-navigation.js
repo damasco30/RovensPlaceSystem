@@ -18,3 +18,7 @@ export function showNotice(dialog, focusTarget) {
     }, { once: true });
     dialog.showModal();
 }
+
+export function closeDialog(dialog) {
+    if (dialog?.open) dialog.close();
+}

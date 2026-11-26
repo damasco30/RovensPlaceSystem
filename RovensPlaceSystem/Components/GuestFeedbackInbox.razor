@@ -1,0 +1,124 @@
+@using RovensPlaceSystem.Models
+@using RovensPlaceSystem.Services
+@inject GuestFeedbackService FeedbackService
+@inject ILogger<GuestFeedbackInbox> Logger
+
+<section id="guest-feedback-inbox" class="guest-feedback-inbox" aria-labelledby="guest-feedback-inbox-title" aria-busy="@(loading ? "true" : "false")">
+    <h2 id="guest-feedback-inbox-title">Guest feedback</h2>
+    @if (accessDenied)
+    {
+        <p class="error" role="alert">Sign in as Admin to view guest feedback.</p>
+    }
+    else
+    {
+        <div class="guest-feedback-filters" role="group" aria-label="Filter guest feedback">
+            @foreach (var filter in Enum.GetValues<GuestFeedbackTopic>())
+            {
+                <button type="button" class="@(filter == topic ? "primary-button" : "secondary-button")"
+                        aria-pressed="@(filter == topic ? "true" : "false")" disabled="@loading"
+                        @onclick="() => ChangeTopicAsync(filter)">@filter</button>
+            }
+            <button type="button" class="secondary-button" disabled="@loading" @onclick="() => ChangeTopicAsync(topic)">Refresh feedback</button>
+        </div>
+
+        @if (loading)
+        {
+            <p role="status">Loading feedback…</p>
+        }
+        else if (error)
+        {
+            <p class="error" role="alert">Could not load feedback. Select Refresh feedback to try again.</p>
+        }
+        else if (entries.Count == 0)
+        {
+            <p role="status">No @topic.ToString().ToLowerInvariant() feedback yet.</p>
+        }
+        else
+        {
+            <ul class="guest-feedback-entries" aria-label="Feedback submissions">
+                @foreach (var entry in entries)
+                {
+                    <li @key="entry.Id">
+                        <strong aria-label="@($"{entry.Rating} out of 5")">@entry.Rating / 5</strong>
+                        <div>
+                            <p>@(entry.Comment.Length == 0 ? "Rating only" : entry.Comment)</p>
+                            <small>@FormatTime(entry.SubmittedAtUtc)</small>
+                        </div>
+                    </li>
+                }
+            </ul>
+            @if (earlierPages.Count > 0 || moreEntries)
+            {
+                <div class="guest-feedback-page">
+                    <button class="secondary-button" type="button" disabled="@(earlierPages.Count == 0)" @onclick="ShowNewerAsync">Newer feedback</button>
+                    <button class="secondary-button" type="button" disabled="@(!moreEntries)" @onclick="ShowOlderAsync">Older feedback</button>
+                </div>
+            }
+        }
+    }
+</section>
+
+@code {
+    private GuestFeedbackTopic topic = GuestFeedbackTopic.Website;
+    private List<GuestFeedback> entries = [];
+    private readonly Stack<int?> earlierPages = new();
+    private int? beforeId;
+    private bool moreEntries;
+    private bool loading;
+    private bool accessDenied;
+    private bool error;
+
+    protected override Task OnInitializedAsync() => ChangeTopicAsync(topic);
+
+    private async Task ChangeTopicAsync(GuestFeedbackTopic selected)
+    {
+        if (await LoadPageAsync(selected, null)) earlierPages.Clear();
+    }
+
+    private async Task ShowOlderAsync()
+    {
+        if (!moreEntries || entries.Count == 0) return;
+        var current = beforeId;
+        if (await LoadPageAsync(topic, entries[^1].Id)) earlierPages.Push(current);
+    }
+
+    private async Task ShowNewerAsync()
+    {
+        if (earlierPages.TryPeek(out var previous) && await LoadPageAsync(topic, previous)) earlierPages.Pop();
+    }
+
+    private async Task<bool> LoadPageAsync(GuestFeedbackTopic selected, int? cursor)
+    {
+        if (loading || accessDenied) return false;
+        loading = true;
+        error = false;
+        try
+        {
+            var page = await FeedbackService.ReadInboxAsync(selected, cursor);
+            moreEntries = page.Count > GuestFeedbackService.PageSize;
+            entries = page.Take(GuestFeedbackService.PageSize).ToList();
+            topic = selected;
+            beforeId = cursor;
+            return true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            accessDenied = true;
+            entries.Clear();
+            return false;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load the guest feedback inbox");
+            error = true;
+            return false;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private static string FormatTime(DateTime utc) =>
+        new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(TimeSpan.FromHours(8)).ToString("MMM d, yyyy h:mm tt") + " Manila time";
+}

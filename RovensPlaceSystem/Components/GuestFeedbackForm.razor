@@ -1,0 +1,107 @@
+@using RovensPlaceSystem.Models
+@using RovensPlaceSystem.Services
+@implements IAsyncDisposable
+@inject GuestFeedbackService FeedbackService
+@inject IJSRuntime JS
+@inject ILogger<GuestFeedbackForm> Logger
+
+<button id="guest-feedback-trigger" class="guest-feedback-trigger" type="button" aria-haspopup="dialog"
+        aria-controls="guest-feedback-dialog" @onclick="OpenFeedbackAsync">Give feedback</button>
+@if (!string.IsNullOrWhiteSpace(receipt))
+{
+    <p class="guest-feedback-receipt" role="status">@receipt</p>
+}
+
+<dialog class="guest-feedback-dialog" id="guest-feedback-dialog" aria-labelledby="guest-feedback-title" @ref="dialog">
+    <header class="guest-feedback-header">
+        <h2 id="guest-feedback-title">Share your feedback</h2>
+        <form method="dialog"><button class="secondary-button" type="submit" disabled="@sending" aria-label="Close feedback form">Close ×</button></form>
+    </header>
+    <p>Your feedback goes to resort management.</p>
+    <form class="guest-feedback-form" @onsubmit="SendFeedbackAsync" @onsubmit:preventDefault="true">
+        <label for="guest-feedback-topic">What would you like to review?</label>
+        <select id="guest-feedback-topic" @bind="topic" autofocus disabled="@sending">
+            <option value="@GuestFeedbackTopic.Website">Website experience</option>
+            <option value="@GuestFeedbackTopic.Resort">Resort experience</option>
+        </select>
+        <fieldset disabled="@sending" aria-describedby="guest-feedback-scale">
+            <legend>Overall rating</legend>
+            <div class="guest-feedback-rating">
+                @for (var value = 1; value <= 5; value++)
+                {
+                    var score = value;
+                    <label>
+                        <input type="radio" name="guest-feedback-rating" required value="@score" checked="@(rating == score)"
+                               @onchange="() => rating = score" />
+                        <span>@score</span>
+                    </label>
+                }
+            </div>
+            <div class="guest-feedback-scale" id="guest-feedback-scale"><span>Very dissatisfied</span><span>Very satisfied</span></div>
+        </fieldset>
+        <label for="guest-feedback-comment">What could we improve? <small>(Optional)</small></label>
+        <textarea id="guest-feedback-comment" rows="3" maxlength="@GuestFeedbackService.CommentLimit"
+                  @bind="comment" disabled="@sending"></textarea>
+        @if (!string.IsNullOrWhiteSpace(error))
+        {
+            <p class="error" role="alert">@error</p>
+        }
+        <button class="primary-button" type="submit" disabled="@sending">@(sending ? "Sending…" : "Send feedback")</button>
+    </form>
+</dialog>
+
+@code {
+    private ElementReference dialog;
+    private IJSObjectReference? navigation;
+    private GuestFeedbackTopic topic = GuestFeedbackTopic.Website;
+    private int rating;
+    private string comment = "";
+    private string receipt = "";
+    private string error = "";
+    private bool sending;
+
+    private async Task OpenFeedbackAsync()
+    {
+        receipt = "";
+        navigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+        await navigation.InvokeVoidAsync("showNotice", dialog, "#guest-feedback-trigger");
+    }
+
+    private async Task SendFeedbackAsync()
+    {
+        if (sending) return;
+        sending = true;
+        error = "";
+        try
+        {
+            await FeedbackService.SubmitAsync(topic, rating, comment);
+            receipt = $"Thank you. Your {topic.ToString().ToLowerInvariant()} feedback was sent.";
+            rating = 0;
+            comment = "";
+            if (navigation is not null)
+                await navigation.InvokeVoidAsync("closeDialog", dialog);
+        }
+        catch (ArgumentException exception)
+        {
+            error = exception.Message;
+        }
+        catch (JSDisconnectedException) { }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not confirm guest feedback submission");
+            if (string.IsNullOrWhiteSpace(receipt))
+                error = "Could not confirm that your feedback was saved. Please try again later.";
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (navigation is null) return;
+        try { await navigation.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+}

@@ -407,6 +407,41 @@ namespace RovensPlaceSystem.Migrations.Postgres
                     b.ToTable("DailyIncomeEntries", (string)null);
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.GuestFeedback", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("Comment")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Rating")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Topic")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Topic", "Id");
+
+                    b.ToTable("GuestFeedback", (string)null, t =>
+                        {
+                            t.HasCheckConstraint("CK_GuestFeedback_Rating", "\"Rating\" BETWEEN 1 AND 5");
+                        });
+                });
+
+
             modelBuilder.Entity("RovensPlaceSystem.Models.PriceChange", b =>
                 {
                     b.Property<int>("Id")

@@ -572,6 +572,14 @@
             {
                 <ManagePrices />
             }
+            <button class="secondary-button settings-toggle" type="button" aria-expanded="@showGuestFeedbackInbox"
+                    aria-controls="guest-feedback-inbox" @onclick="() => showGuestFeedbackInbox = !showGuestFeedbackInbox">
+                @(showGuestFeedbackInbox ? "Hide guest feedback −" : "Guest feedback +")
+            </button>
+            @if (showGuestFeedbackInbox)
+            {
+                <GuestFeedbackInbox />
+            }
             <button class="secondary-button settings-toggle" aria-expanded="@showAssistantKnowledge" aria-controls="assistant-knowledge-settings" @onclick="ToggleAssistantKnowledge">
                 @(showAssistantKnowledge ? "Hide AI information −" : "AI information +")
             </button>
@@ -683,6 +691,7 @@
             <a href="tel:09279957606">0927 995 7606</a>
             <a href="tel:09061078860">0906 107 8860</a>
             <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Facebook page</a>
+            <GuestFeedbackForm />
         </section>
         <section class="footer-column">
             <h2>VISIT</h2>
@@ -771,6 +780,7 @@
     private bool showAdministrationSettings;
     private bool showMonthlyIncome;
     private bool showManagePrices;
+    private bool showGuestFeedbackInbox;
     private List<PriceRule> publishedRates = [];
     private bool showStaffAccountSettings;
     private bool showAssistantKnowledge;

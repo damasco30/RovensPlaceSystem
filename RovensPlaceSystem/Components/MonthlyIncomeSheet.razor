@@ -1,0 +1,276 @@
+@using System.Globalization
+@using System.Text.RegularExpressions
+@using RovensPlaceSystem.Models
+@using RovensPlaceSystem.Services
+@inject DailyIncomeService IncomeService
+@inject ILogger<MonthlyIncomeSheet> Logger
+
+<section id="monthly-income-sheet" class="income-sheet" aria-labelledby="income-title" aria-busy="@(busy ? "true" : "false")">
+    <h2 id="income-title">Monthly income sheet</h2>
+    <p>Optional. Enter the total amount collected and refunded for each day you want to record.</p>
+    @if (accessDenied)
+    {
+        <p class="error" role="alert">Sign in as Admin to view the income sheet.</p>
+    }
+    else
+    {
+        <div class="income-history" role="search" aria-label="Monthly income history">
+            <label for="income-search">Search saved months</label>
+            <input id="income-search" type="search" placeholder="e.g. November 2026" maxlength="40"
+                   @bind="search" @bind:event="oninput" disabled="@busy" />
+            @if (!string.IsNullOrWhiteSpace(search))
+            {
+                var matches = SearchSavedMonths();
+                <p class="income-search-status" role="status">@(matches.Count == 0 ? "No saved months match your search." : $"{matches.Count} matching {(matches.Count == 1 ? "month" : "months")}")</p>
+                <ul class="income-search-results" aria-label="Matching months">
+                    @foreach (var match in matches)
+                    {
+                        <li><button type="button" class="secondary-button" disabled="@busy"
+                                    @onclick="() => OpenPeriodAsync(match)">@FormatPeriod(match)</button></li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <div class="income-period">
+            <label for="income-year">Year
+                <input id="income-year" type="number" min="1" max="9999" step="1" required
+                       @bind="selectedYear" @bind:after="ChangePeriodAsync" disabled="@busy" />
+            </label>
+            <label for="income-month">Month
+                <select id="income-month" @bind="selectedMonth" @bind:after="ChangePeriodAsync" disabled="@busy">
+                    @for (var month = 1; month <= 12; month++)
+                    {
+                        <option value="@month">@DisplayCulture.DateTimeFormat.GetMonthName(month)</option>
+                    }
+                </select>
+            </label>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <p class="@(isError ? "error" : "notice")" role="status">@message</p>
+        }
+        @if (monthLoaded)
+        {
+            var receivedTotal = entries.Sum(entry => entry.Received);
+            var refundedTotal = entries.Sum(entry => entry.Refunded);
+            <div class="income-total">
+                <span>Net collections for @FormatPeriod(period)</span>
+                <strong>@FormatPesos(receivedTotal - refundedTotal)</strong>
+            </div>
+            <div class="table-wrap">
+                <table class="income-table">
+                    <caption class="request-sr-only">Daily collections for @FormatPeriod(period)</caption>
+                    <thead><tr><th scope="col">Date</th><th scope="col">Received</th><th scope="col">Refunded</th><th scope="col"><span class="request-sr-only">Actions</span></th></tr></thead>
+                    <tbody>
+                        @foreach (var entry in entries)
+                        {
+                            <tr @key="entry.Date">
+                                <th scope="row">@entry.Date.ToString("MMM d", DisplayCulture)</th>
+                                <td>@FormatPesos(entry.Received)</td>
+                                <td>@FormatPesos(entry.Refunded)</td>
+                                <td><button class="secondary-button" type="button" disabled="@busy" aria-label="@($"Edit {entry.Date:MMM d}")"
+                                            @onclick="() => EditDayAsync(entry)">Edit</button></td>
+                            </tr>
+                        }
+                        @if (entries.Count == 0)
+                        {
+                            <tr><td colspan="4">No entries for this month yet.</td></tr>
+                        }
+                    </tbody>
+                    <tfoot><tr><th scope="row">Total entered</th><td>@FormatPesos(receivedTotal)</td><td>@FormatPesos(refundedTotal)</td><td></td></tr></tfoot>
+                </table>
+            </div>
+
+            <form class="income-editor" aria-labelledby="income-editor-title" @onsubmit="SaveDayAsync" @onsubmit:preventDefault="true">
+                <h3 id="income-editor-title">@(editing ? "Edit day" : "Add day")</h3>
+                <div class="income-fields">
+                    <label for="income-date">Date
+                        <input id="income-date" type="date" @bind="entryDate" min="@DateValue(period)" max="@DateValue(LastDay(period))" required disabled="@(busy || editing)" />
+                    </label>
+                    <label for="income-received">Received (₱)
+                        <input id="income-received" type="number" @ref="receivedField" @bind="received" min="0" max="999999999.99" step="0.01" inputmode="decimal" required disabled="@busy" />
+                    </label>
+                    <label for="income-refunded">Refunded (₱)
+                        <input id="income-refunded" type="number" @bind="refunded" min="0" max="999999999.99" step="0.01" inputmode="decimal" required disabled="@busy" />
+                    </label>
+                </div>
+                <div class="button-row">
+                    <button class="primary-button" type="submit" disabled="@busy">@(busy ? "Saving…" : editing ? "Save changes" : "Save day")</button>
+                    @if (editing)
+                    {
+                        <button class="secondary-button" type="button" disabled="@busy" @onclick="ResetEditor">Cancel edit</button>
+                    }
+                </div>
+            </form>
+        }
+        else if (!busy)
+        {
+            <button class="secondary-button" type="button" @onclick="() => OpenPeriodAsync(period)">Reload month</button>
+        }
+        else
+        {
+            <p role="status">Loading income sheet…</p>
+        }
+    }
+</section>
+
+@code {
+    private static readonly CultureInfo DisplayCulture = CultureInfo.GetCultureInfo("en-PH");
+    private readonly DateOnly today = DateOnly.FromDateTime(ReservationService.ManilaNow);
+    private DateOnly period;
+    private int selectedYear;
+    private int selectedMonth;
+    private List<DailyIncomeEntry> entries = [];
+    private List<DateOnly> savedMonths = [];
+    private DateOnly entryDate;
+    private decimal received;
+    private decimal refunded;
+    private ElementReference receivedField;
+    private bool editing;
+    private bool busy;
+    private bool monthLoaded;
+    private bool accessDenied;
+    private string search = "";
+    private string message = "";
+    private bool isError;
+
+    protected override Task OnInitializedAsync() => OpenPeriodAsync(today);
+
+    private Task ChangePeriodAsync()
+    {
+        if (selectedYear is >= 1 and <= 9999 && selectedMonth is >= 1 and <= 12)
+            return OpenPeriodAsync(new DateOnly(selectedYear, selectedMonth, 1));
+
+        selectedYear = period.Year;
+        selectedMonth = period.Month;
+        return Task.CompletedTask;
+    }
+
+    private async Task OpenPeriodAsync(DateOnly date)
+    {
+        if (busy) return;
+        period = new DateOnly(date.Year, date.Month, 1);
+        selectedYear = period.Year;
+        selectedMonth = period.Month;
+        monthLoaded = false;
+        ResetEditor();
+        busy = true;
+        try
+        {
+            entries = await IncomeService.GetMonthAsync(period);
+            savedMonths = await IncomeService.GetSavedMonthsAsync();
+            monthLoaded = true;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            DenyAccess();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not open monthly income sheet");
+            ShowMessage("Could not load the income sheet. Select Reload month to try again.", error: true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private List<DateOnly> SearchSavedMonths()
+    {
+        var terms = Regex.Matches(search, "[a-zA-Z]+|[0-9]+").Select(match => match.Value).ToArray();
+        return savedMonths.Where(date => terms.Length > 0 && terms.All(term =>
+            int.TryParse(term, out var number)
+                ? (term.Length <= 2 && number == date.Month) || term == date.Year.ToString(CultureInfo.InvariantCulture)
+                : DisplayCulture.DateTimeFormat.GetMonthName(date.Month).StartsWith(term, StringComparison.OrdinalIgnoreCase))).ToList();
+    }
+
+    private async Task EditDayAsync(DailyIncomeEntry entry)
+    {
+        entryDate = entry.Date;
+        received = entry.Received;
+        refunded = entry.Refunded;
+        editing = true;
+        message = "";
+        await receivedField.FocusAsync();
+    }
+
+    private void ResetEditor()
+    {
+        entryDate = today >= period && today <= LastDay(period) ? today : period;
+        received = 0;
+        refunded = 0;
+        editing = false;
+        message = "";
+    }
+
+    private async Task SaveDayAsync()
+    {
+        if (busy || !monthLoaded) return;
+        if (entryDate < period || entryDate > LastDay(period))
+        {
+            ShowMessage("Choose a date in the selected month.", error: true);
+            return;
+        }
+
+        busy = true;
+        message = "";
+        try
+        {
+            var date = entryDate;
+            if (!await IncomeService.SaveDayAsync(date, received, refunded, editing))
+            {
+                entries = await IncomeService.GetMonthAsync(period);
+                ShowMessage(editing ? "The entry is unavailable. Reload the month and try again."
+                    : "This day already has an entry. Select Edit on its row to make changes.", error: true);
+                return;
+            }
+
+            entries = await IncomeService.GetMonthAsync(period);
+            if (!savedMonths.Contains(period))
+            {
+                savedMonths.Add(period);
+                savedMonths.Sort((first, second) => second.CompareTo(first));
+            }
+            ResetEditor();
+            ShowMessage($"Saved the entry for {date.ToString("MMM d, yyyy", DisplayCulture)}.");
+        }
+        catch (ArgumentException exception)
+        {
+            ShowMessage(exception.Message, error: true);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            DenyAccess();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not verify daily income entry save");
+            ShowMessage("Could not verify the save. Open the month again to check the entry.", error: true);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void DenyAccess()
+    {
+        accessDenied = true;
+        entries.Clear();
+        savedMonths.Clear();
+    }
+
+    private void ShowMessage(string text, bool error = false)
+    {
+        message = text;
+        isError = error;
+    }
+
+    private static DateOnly LastDay(DateOnly month) => new(month.Year, month.Month, DateTime.DaysInMonth(month.Year, month.Month));
+    private static string FormatPeriod(DateOnly month) => month.ToString("MMMM yyyy", DisplayCulture);
+    private static string DateValue(DateOnly date) => date.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string FormatPesos(decimal amount) => amount.ToString("C2", DisplayCulture);
+}

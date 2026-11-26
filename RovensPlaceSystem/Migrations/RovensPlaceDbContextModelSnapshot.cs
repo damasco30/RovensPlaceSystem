@@ -378,6 +378,24 @@ namespace RovensPlaceSystem.Migrations
                         });
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.DailyIncomeEntry", b =>
+                {
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Received")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("Refunded")
+                        .HasPrecision(11, 2)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Date");
+
+                    b.ToTable("DailyIncomeEntries", (string)null);
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.PriceRule", b =>
                 {
                     b.Property<int>("Id")

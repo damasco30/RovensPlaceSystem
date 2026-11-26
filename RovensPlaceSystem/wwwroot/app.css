@@ -406,6 +406,46 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .maintenance-toggle + .maintenance-section { margin-top: 18px; }
 .settings-toggle { margin-top: 18px; }
 .administration-settings { margin-top: 18px; }
+.income-sheet {
+    max-width: 760px;
+    margin-top: 18px;
+    padding: clamp(14px, 4vw, 28px);
+    border: 1px solid #dedbd0;
+    border-radius: 8px;
+    background: #fffefa;
+}
+.income-sheet h2 { margin: 0; font: 400 28px/1.25 Georgia, serif; }
+.income-sheet > p { margin: 8px 0 16px; color: #53675e; }
+.income-history, .income-period label, .income-fields label { display: grid; gap: 4px; }
+.income-history { max-width: 440px; }
+.income-sheet input, .income-sheet select {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px;
+    border: 1px solid #a3b2a7;
+    border-radius: 4px;
+    background: #fffefa;
+    color: #173d35;
+    font-size: 16px;
+}
+.income-search-status { margin: 4px 0; color: #53675e; }
+.income-search-results { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 0; list-style: none; }
+.income-period, .income-fields { display: grid; gap: 10px; margin-top: 14px; }
+.income-period { grid-template-columns: minmax(0, 110px) minmax(0, 175px); }
+.income-fields { grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr)); }
+.income-total { display: grid; gap: 2px; margin: 16px 0; padding: 12px 15px; border-radius: 6px; background: #edf4ed; }
+.income-total strong { font-size: 25px; }
+.income-table { font-variant-numeric: tabular-nums; }
+.income-table th, .income-table td { padding: 7px 8px; vertical-align: middle; }
+.income-table td:nth-child(2), .income-table td:nth-child(3) { text-align: right; }
+.income-table thead th:nth-child(2), .income-table thead th:nth-child(3) { text-align: right; }
+.income-table tbody th { background: #fffefa; white-space: nowrap; }
+.income-table tfoot { background: #edf0e9; font-weight: 700; }
+.income-table button { min-height: 42px; padding: 4px 10px; }
+.income-editor { margin-top: 18px; }
+.income-editor h3 { margin: 0; font-size: 17px; }
+.income-editor .button-row { margin-top: 12px; }
 .staff-account-settings { margin-top: 8px; padding: 20px; border: 1px solid #e7e3d9; background: #fffefa; }
 .staff-account-settings > h3 { margin-top: 24px; color: #29483e; }
 .staff-account-settings > h3:first-child { margin-top: 0; }

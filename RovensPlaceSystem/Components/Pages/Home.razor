@@ -507,6 +507,14 @@
                 }
             </section>
             }
+            <button class="secondary-button settings-toggle" type="button" aria-expanded="@showMonthlyIncome"
+                    aria-controls="monthly-income-sheet" @onclick="() => showMonthlyIncome = !showMonthlyIncome">
+                @(showMonthlyIncome ? "Hide monthly income sheet −" : "Monthly income sheet +")
+            </button>
+            @if (showMonthlyIncome)
+            {
+                <MonthlyIncomeSheet />
+            }
             <button class="secondary-button settings-toggle" aria-expanded="@showAssistantKnowledge" aria-controls="assistant-knowledge-settings" @onclick="ToggleAssistantKnowledge">
                 @(showAssistantKnowledge ? "Hide AI information −" : "AI information +")
             </button>
@@ -704,6 +712,7 @@
     private bool isSavingMaintenance;
     private bool showMaintenanceSettings;
     private bool showAdministrationSettings;
+    private bool showMonthlyIncome;
     private bool showStaffAccountSettings;
     private bool showAssistantKnowledge;
     private bool showAssistant;

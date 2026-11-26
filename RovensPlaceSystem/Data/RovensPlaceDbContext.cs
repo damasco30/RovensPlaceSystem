@@ -18,9 +18,18 @@ public class RovensPlaceDbContext : DbContext
     public DbSet<ReservationUnitAssignment> ReservationUnitAssignments => Set<ReservationUnitAssignment>();
     public DbSet<AssistantKnowledgeEntry> AssistantKnowledgeEntries => Set<AssistantKnowledgeEntry>();
     public DbSet<ResortAccount> ResortAccounts => Set<ResortAccount>();
+    public DbSet<DailyIncomeEntry> DailyIncomeEntries => Set<DailyIncomeEntry>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<DailyIncomeEntry>(entity =>
+        {
+            entity.ToTable("DailyIncomeEntries");
+            entity.HasKey(entry => entry.Date);
+            entity.Property(entry => entry.Received).HasPrecision(11, 2);
+            entity.Property(entry => entry.Refunded).HasPrecision(11, 2);
+        });
+
         modelBuilder.Entity<ResortAccount>(entity =>
         {
             entity.ToTable("ResortAccounts");

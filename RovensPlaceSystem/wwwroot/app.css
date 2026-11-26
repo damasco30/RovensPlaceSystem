@@ -320,17 +320,39 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .request-status-editor { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end; }
 .request-status-editor.with-room-picker { grid-template-columns: minmax(0, 1fr); justify-items: start; }
 .with-room-picker > label, .room-assignment { width: 100%; }
-.room-assignment { min-width: 0; margin: 0; padding: 0; border: 0; }
+.room-assignment { min-width: 0; margin: 0; padding: 0; border: 0; font: 400 14px/1.45 Arial, Helvetica, sans-serif; }
 .room-assignment legend { margin: 4px 0 8px; padding: 0; color: #173d35; font-weight: 700; }
-.room-assignment .room-assignment-option { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; min-height: 44px; margin-bottom: 5px; padding: 5px 8px; border: 1px solid #dedbd0; border-radius: 4px; }
+.room-assignment .room-assignment-option {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    margin-bottom: 5px;
+    padding: 4px 8px;
+    border: 1px solid #dedbd0;
+    border-radius: 4px;
+    font: inherit;
+}
 .room-assignment-option:has(input:checked) { background: #edf4ed; border-color: #9cb3a4; }
 .room-assignment-option:has(input:disabled) { color: #58695f; }
-.room-assignment-option input { accent-color: #173d35; }
+.room-assignment-option input {
+    width: 16px;
+    height: 16px;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+    accent-color: #173d35;
+}
+.request-details .room-assignment-option input:focus { outline: none; }
+.room-assignment-option:has(input:focus-visible) { outline: 2px solid #8a602d; outline-offset: 1px; }
 .room-assignment-option span { display: grid; }
-.room-assignment-option small { color: #58695f; font-weight: 400; }
+.room-assignment-option strong { font-weight: 700; }
+.room-assignment-option small { color: #58695f; font-size: 12px; }
 .room-assignment-option > small { text-align: right; }
 .room-assignment p.room-assignment-capacity { margin: 6px 0 4px; font-size: 14px; }
 .request-status-editor button { min-height: 44px; padding: 8px 14px; }
+.request-status-editor.with-room-picker > .reservation-confirm { font-size: 14px; }
 .request-details-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .request-details-actions:not(:empty) { margin-top: 12px; }
 .request-action-note { font-size: 14px; }

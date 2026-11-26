@@ -11,6 +11,28 @@
     }
     else
     {
+        @if (ratings is not null && !error)
+        {
+            <dl class="guest-feedback-ratings" aria-label="Overall guest ratings">
+                @foreach (var category in Enum.GetValues<GuestFeedbackTopic>())
+                {
+                    <div>
+                        <dt>@category average</dt>
+                        @if (ratings.TryGetValue(category, out var summary))
+                        {
+                            <dd>
+                                <strong>@summary.Average.ToString("0.00") / 5</strong>
+                                <span>@summary.Count @(summary.Count == 1 ? "rating" : "ratings")</span>
+                            </dd>
+                        }
+                        else
+                        {
+                            <dd>No ratings yet</dd>
+                        }
+                    </div>
+                }
+            </dl>
+        }
         <div class="guest-feedback-filters" role="group" aria-label="Filter guest feedback">
             @foreach (var filter in Enum.GetValues<GuestFeedbackTopic>())
             {
@@ -61,6 +83,7 @@
 @code {
     private GuestFeedbackTopic topic = GuestFeedbackTopic.Website;
     private List<GuestFeedback> entries = [];
+    private Dictionary<GuestFeedbackTopic, GuestFeedbackService.RatingSummary>? ratings;
     private readonly Stack<int?> earlierPages = new();
     private int? beforeId;
     private bool moreEntries;
@@ -94,9 +117,10 @@
         error = false;
         try
         {
-            var page = await FeedbackService.ReadInboxAsync(selected, cursor);
+            var (page, summaries) = await FeedbackService.ReadInboxAsync(selected, cursor);
             moreEntries = page.Count > GuestFeedbackService.PageSize;
             entries = page.Take(GuestFeedbackService.PageSize).ToList();
+            ratings = summaries;
             topic = selected;
             beforeId = cursor;
             return true;
@@ -105,6 +129,7 @@
         {
             accessDenied = true;
             entries.Clear();
+            ratings = null;
             return false;
         }
         catch (Exception exception)

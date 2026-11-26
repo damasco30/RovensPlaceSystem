@@ -10,6 +10,8 @@ public sealed class GuestFeedbackService(IServiceScopeFactory scopeFactory, Auth
     public const int CommentLimit = 500;
     public const int PageSize = 20;
 
+    public sealed record RatingSummary(GuestFeedbackTopic Topic, int Count, double Average);
+
     public async Task SubmitAsync(GuestFeedbackTopic topic, int rating, string? comment)
     {
         if (!Enum.IsDefined(topic))
@@ -32,14 +34,22 @@ public sealed class GuestFeedbackService(IServiceScopeFactory scopeFactory, Auth
         await database.SaveChangesAsync();
     }
 
-    public async Task<List<GuestFeedback>> ReadInboxAsync(GuestFeedbackTopic topic, int? beforeId = null)
+    public async Task<(List<GuestFeedback> Entries, Dictionary<GuestFeedbackTopic, RatingSummary> Ratings)> ReadInboxAsync(
+        GuestFeedbackTopic topic, int? beforeId = null)
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<RovensPlaceDbContext>();
         await AccountService.RequireActiveOwnerAsync(database, (await authentication.GetAuthenticationStateAsync()).User);
 
-        return await database.GuestFeedbackEntries.AsNoTracking()
+        var ratings = await database.GuestFeedbackEntries
+            .GroupBy(entry => entry.Topic)
+            .Select(group => new RatingSummary(group.Key, group.Count(), group.Average(entry => entry.Rating)))
+            .ToDictionaryAsync(summary => summary.Topic);
+
+        var entries = await database.GuestFeedbackEntries.AsNoTracking()
             .Where(entry => entry.Topic == topic && (!beforeId.HasValue || entry.Id < beforeId.Value))
             .OrderByDescending(entry => entry.Id).Take(PageSize + 1).ToListAsync();
+
+        return (entries, ratings);
     }
 }

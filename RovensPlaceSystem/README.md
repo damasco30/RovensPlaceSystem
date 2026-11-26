@@ -55,6 +55,25 @@ The system does **not** automatically check guests out or mark rooms clean when 
 - Staff can review and update reservation requests, record guest check-in and checkout, mark cleaned rooms ready, and manage room maintenance. Staff cannot manage accounts or edit AI information.
 - The administration settings, staff-registration controls, AI information, room maintenance, and room readiness sections use collapsible controls to keep the desk manageable. Owner-only controls remain restricted on the server.
 
+### Public ratings and private feedback
+
+This is a panel-requested refinement within the project's existing prototyping approach. The **Guest ratings** section above the footer shows a separate two-decimal average out of 5 and response count for **Resort experience** and **Website experience**. An empty category shows **No ratings yet.** The public database query returns only the category, average, and count of valid 1–5 submissions. Valid low ratings and criticism count on the same basis as other submissions.
+
+**Give feedback** accepts one category per submission without a guest account. Website visitors can rate the website independently. Resort feedback is optional and requires the visitor to confirm they have visited. Visit confirmation is self-reported. Comments or suggestions are optional and private. The form explains visibility before submission, keeps the draft if validation fails, and displays a success or error pop-up.
+
+**Owner desk → Guest feedback** shows individual responses after the server verifies an active owner account and its session security stamp. Staff and public visitors receive only the public aggregates. The feedback form prevents a duplicate click while a submission is being saved. It does not verify visits or prevent a visitor from deliberately submitting again, and it has no dedicated feedback CAPTCHA or rate limiter.
+
+**Previous research evaluation** is displayed temporarily as a separate website agreement result: **3.64 out of 5 — Agree**, based on 50 prospective guests’ responses across 15 evaluated statements. This historical value is not entered as a guest rating, included in either average, or counted as a new response.
+
+The refinement uses the existing `GuestFeedback` table and requires no schema change for PostgreSQL or SQLite. Existing submissions remain in their categories.
+
+#### Feedback verification
+
+- On the isolated SQLite preview, both public cards began with **No ratings yet.** Website ratings of 1 and 4 produced **2.50 out of 5** from 2 responses while the resort count stayed empty. A separate resort rating of 5 produced **5.00 out of 5** from 1 response. The historical 3.64 and its research sample remained separate.
+- The preview showed error pop-ups for a missing rating and unconfirmed resort visit, preserved a draft comment after a validation error, and confirmed successful submissions. At a simulated 360-pixel viewport, both cards stacked without horizontal overflow and the form fit the viewport.
+- The private test comment and inbox were absent from the signed-out page markup. The preview Admin inbox displayed the private comment and its 1/5 rating. An isolated in-memory SQLite service check denied individual records to anonymous users, Staff, and an Owner session with a stale security stamp, and allowed an active Owner session with the correct stamp.
+- These are developer checks using disposable test data. This refinement has been verified on SQLite preview and has not been exercised against the production Neon database.
+
 ### AI guest assistant
 
 - General resort and local-area questions are sent from the server to Gemini with the resort rules and current staff-managed AI information. The owner/admin can add, edit, and delete AI information from the staff desk; updates apply to new guest questions without a code change.

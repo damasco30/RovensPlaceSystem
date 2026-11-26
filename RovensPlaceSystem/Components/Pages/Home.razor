@@ -420,7 +420,7 @@
                 </form>
                 @if (!string.IsNullOrWhiteSpace(maintenanceMessage))
                 {
-                    <p class="@(maintenanceMessageIsError ? "error" : "notice")" role="status">@maintenanceMessage</p>
+                    <p id="maintenance-save-feedback" class="@(maintenanceMessageIsError ? "error" : "notice")" role="status" tabindex="-1">@maintenanceMessage</p>
                 }
                 @if (unitMaintenances.Count == 0)
                 {
@@ -704,7 +704,7 @@
     private ElementReference reservationNotification;
     private ReservationNotice? reservationNotice;
     private bool openReservationNotice;
-    private sealed record ReservationNotice(string Title, string Message, bool IsError);
+    private sealed record ReservationNotice(string Title, string Message, bool IsError, string? ReturnFocusSelector);
     private IJSObjectReference? reservationNavigation;
     private bool showCapacityNotice;
     private bool canRequestTwoUnits;
@@ -1248,7 +1248,8 @@
         if (openReservationNotice)
         {
             openReservationNotice = false;
-            var focusTarget = currentPage == "staff" ? "#request-details-title" : "#reservation-form-message";
+            var focusTarget = reservationNotice?.ReturnFocusSelector ??
+                (currentPage == "staff" ? "#request-details-title" : "#reservation-form-message");
             reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
             await reservationNavigation.InvokeVoidAsync("showNotice", reservationNotification, focusTarget);
         }
@@ -1336,19 +1337,19 @@
 
     private async Task AddMaintenanceAsync()
     {
-        if (!isStaffUser || !await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
-        if (!DateOnly.TryParseExact(maintenanceStartValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var startDate) ||
-            !DateOnly.TryParseExact(maintenanceEndValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var endDate))
-        {
-            maintenanceMessage = "Choose valid maintenance dates.";
-            maintenanceMessageIsError = true;
-            return;
-        }
-
+        if (isSavingMaintenance || !isStaffUser) return;
         isSavingMaintenance = true;
         maintenanceMessage = "";
         try
         {
+            if (!await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
+            if (!DateOnly.TryParseExact(maintenanceStartValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var startDate) ||
+                !DateOnly.TryParseExact(maintenanceEndValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var endDate))
+            {
+                ShowMaintenanceSaveNotice("Choose valid maintenance dates.", isError: true);
+                return;
+            }
+
             var error = await ReservationService.AddMaintenanceAsync(new UnitMaintenance
             {
                 AccommodationUnitId = maintenanceUnitId,
@@ -1358,25 +1359,32 @@
             });
             if (error is not null)
             {
-                maintenanceMessage = error;
-                maintenanceMessageIsError = true;
+                ShowMaintenanceSaveNotice(error, isError: true);
                 return;
             }
 
             unitMaintenances = await ReservationService.GetActiveMaintenanceAsync();
-            maintenanceMessage = "Maintenance notice added. This room will be skipped for overlapping requests.";
-            maintenanceMessageIsError = false;
             maintenanceNotice = "Under maintenance";
+            ShowMaintenanceSaveNotice("This room will be skipped for reservations that overlap the maintenance dates.");
         }
-        catch (Exception)
+        catch (Exception exception)
         {
-            maintenanceMessage = "Could not save the maintenance notice. Please try again.";
-            maintenanceMessageIsError = true;
+            Logger.LogError(exception, "Could not confirm the save for a room maintenance notice");
+            ShowMaintenanceSaveNotice("Refresh the desk and check the list of maintenance notices before trying again.", isError: true);
         }
         finally
         {
             isSavingMaintenance = false;
         }
+    }
+
+    private void ShowMaintenanceSaveNotice(string message, bool isError = false)
+    {
+        var title = isError ? "Could not add maintenance notice" : "Maintenance notice added";
+        maintenanceMessage = isError ? message : $"{title}. {message}";
+        maintenanceMessageIsError = isError;
+        if (currentPage == "staff" && showMaintenanceSettings)
+            ShowReservationNotice(title, message, isError, returnFocusSelector: "#maintenance-save-feedback");
     }
 
     private async Task CancelMaintenanceAsync(int maintenanceId)
@@ -1474,9 +1482,9 @@
         }
     }
 
-    private void ShowReservationNotice(string title, string message, bool isError = false)
+    private void ShowReservationNotice(string title, string message, bool isError = false, string? returnFocusSelector = null)
     {
-        reservationNotice = new ReservationNotice(title, message, isError);
+        reservationNotice = new ReservationNotice(title, message, isError, returnFocusSelector);
         openReservationNotice = true;
     }
 

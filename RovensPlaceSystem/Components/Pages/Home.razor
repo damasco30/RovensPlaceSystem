@@ -265,9 +265,9 @@
                                         <span>@request.StayName</span>
                                     </div>
                                     <button class="@(isSelected || request.Status == "Pending" && !request.IsArchived ? "primary-button" : "secondary-button")"
-                                            type="button" aria-pressed="@(isSelected ? "true" : "false")"
-                                            disabled="@deskBusy" @onclick="() => SelectRequest(request.Id)">
-                                        @(request.Status == "Pending" && !request.IsArchived ? "Review request" : "View request")<span class="request-sr-only"> for @request.GuestName, request @request.Id</span>
+                                            type="button" aria-expanded="@(isSelected ? "true" : "false")" aria-controls="request-details"
+                                            disabled="@deskBusy" @onclick="() => ToggleRequestDetails(request.Id)">
+                                        @(isSelected ? "Hide details" : request.Status == "Pending" && !request.IsArchived ? "Review request" : "View request")<span class="request-sr-only"> for @request.GuestName, request @request.Id</span>
                                     </button>
                                 </li>
                             }
@@ -275,7 +275,7 @@
                     }
                 </div>
 
-                <section class="request-details @(selectedRequest is null ? "request-details-empty" : null)" aria-labelledby="request-details-title">
+                <section id="request-details" class="request-details @(selectedRequest is null ? "request-details-empty" : null)" aria-labelledby="request-details-title">
                     @if (selectedRequest is null)
                     {
                         <h2 id="request-details-title" tabindex="-1">Request details</h2>
@@ -1117,11 +1117,11 @@
         staffMessage = "";
     }
 
-    private void SelectRequest(int requestId)
+    private void ToggleRequestDetails(int requestId)
     {
-        selectedRequestId = requestId;
+        selectedRequestId = selectedRequestId == requestId ? null : requestId;
         staffMessage = "";
-        focusRequestDetails = true;
+        focusRequestDetails = selectedRequestId.HasValue;
     }
 
     private List<Reservation> GetVisibleRequests()

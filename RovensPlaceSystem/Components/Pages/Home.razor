@@ -12,6 +12,7 @@
 @inject GuestInquiryService GuestInquiryService
 @inject AssistantKnowledgeService AssistantKnowledgeService
 @inject AccountService AccountService
+@inject AccommodationPricingService PricingService
 @inject ILogger<Home> Logger
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
@@ -104,7 +105,7 @@
                         <div class="stay-card-copy">
                             <h3>@stay.Name</h3>
                             <p>@stay.Description</p>
-                            <p class="rate-text"><strong>Rate:</strong> @stay.RateSummary</p>
+                            <p class="rate-text"><strong>Rate:</strong> @DescribeRates(stay)</p>
                             <p class="status-text">Availability and room capacity are checked for your selected dates.</p>
                             <button class="primary-button" @onclick="() => StartReservationAsync(stay.Id)">Request this stay</button>
                         </div>
@@ -176,7 +177,7 @@
             <div class="stay-grid">
                 @foreach (var stay in AccommodationCatalog.Stays)
                 {
-                    <article class="rate-card"><h3>@stay.Name</h3><p>@stay.Description</p><p class="rate-text"><strong>Rate information:</strong> @stay.RateSummary</p></article>
+                    <article class="rate-card"><h3>@stay.Name</h3><p>@stay.Description</p><p class="rate-text"><strong>Rate information:</strong> @DescribeRates(stay)</p></article>
                 }
             </div>
             <p class="prototype-note">Rates may vary by guest count, date, or accommodation. Contact the resort to confirm the total for your stay.</p>
@@ -515,6 +516,14 @@
             {
                 <MonthlyIncomeSheet />
             }
+            <button class="secondary-button settings-toggle" type="button" aria-expanded="@showManagePrices"
+                    aria-controls="manage-prices" @onclick="() => showManagePrices = !showManagePrices">
+                @(showManagePrices ? "Hide manage prices −" : "Manage prices +")
+            </button>
+            @if (showManagePrices)
+            {
+                <ManagePrices />
+            }
             <button class="secondary-button settings-toggle" aria-expanded="@showAssistantKnowledge" aria-controls="assistant-knowledge-settings" @onclick="ToggleAssistantKnowledge">
                 @(showAssistantKnowledge ? "Hide AI information −" : "AI information +")
             </button>
@@ -713,6 +722,8 @@
     private bool showMaintenanceSettings;
     private bool showAdministrationSettings;
     private bool showMonthlyIncome;
+    private bool showManagePrices;
+    private List<PriceRule> publishedRates = [];
     private bool showStaffAccountSettings;
     private bool showAssistantKnowledge;
     private bool showAssistant;
@@ -822,8 +833,33 @@
 
     private void GoHome() => currentPage = "home";
     private void SignOut() => Navigation.NavigateTo("/auth/logout", forceLoad: true);
-    private void GoAvailability() { currentPage = "availability"; formMessage = ""; }
-    private void GoResort() => currentPage = "resort";
+    private async Task GoAvailability()
+    {
+        currentPage = "availability";
+        formMessage = "";
+        await LoadPublishedRatesAsync();
+    }
+
+    private async Task GoResort()
+    {
+        currentPage = "resort";
+        await LoadPublishedRatesAsync();
+    }
+
+    private async Task LoadPublishedRatesAsync()
+    {
+        try
+        {
+            publishedRates = await PricingService.GetPublishedRatesAsync();
+        }
+        catch (Exception exception)
+        {
+            Logger.LogWarning(exception, "Could not load published accommodation rates");
+            publishedRates = [];
+        }
+    }
+
+    private string DescribeRates(StayOption stay) => AccommodationPricingService.DescribeRates(stay.AccommodationTypeId, publishedRates);
     private void GoStaffLogin() => Navigation.NavigateTo("/auth/login", forceLoad: true);
     private async Task GoStaff()
     {
@@ -1197,15 +1233,8 @@
             && checkOut > checkIn;
     }
 
-    private static int GetAccommodationTypeId(string stayId) => stayId switch
-    {
-        "single-kubo" => 1,
-        "twin-kubo" => 2,
-        "aircon-room" => 3,
-        "open-cottage" => 5,
-        "camping" => 6,
-        _ => 0
-    };
+    private static int GetAccommodationTypeId(string stayId) =>
+        AccommodationCatalog.Stays.FirstOrDefault(stay => stay.Id == stayId)?.AccommodationTypeId ?? 0;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -1381,8 +1410,7 @@
         if (stay is null) { formMessage = "Choose an accommodation."; return; }
         var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
         var checkOut = DateOnly.ParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
-        var accommodationTypeId = GetAccommodationTypeId(stay.Id);
-        if (accommodationTypeId == 0) { formMessage = "Choose an accommodation."; return; }
+        var accommodationTypeId = stay.AccommodationTypeId;
 
         var databaseReservation = new RovensPlaceSystem.Models.Reservation
         {

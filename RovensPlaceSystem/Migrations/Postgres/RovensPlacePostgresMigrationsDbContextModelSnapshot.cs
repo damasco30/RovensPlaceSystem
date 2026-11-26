@@ -407,6 +407,42 @@ namespace RovensPlaceSystem.Migrations.Postgres
                     b.ToTable("DailyIncomeEntries", (string)null);
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.PriceChange", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<decimal>("NewAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<decimal>("PreviousAmount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)");
+
+                    b.Property<int>("PriceRuleId")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedAtUtc");
+
+                    b.HasIndex("PriceRuleId");
+
+                    b.ToTable("PriceChanges", (string)null);
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.PriceRule", b =>
                 {
                     b.Property<int>("Id")
@@ -487,6 +523,32 @@ namespace RovensPlaceSystem.Migrations.Postgres
                             Amount = 3500m,
                             IsActive = true,
                             RateBasis = "Flat"
+                        },
+                        new
+                        {
+                            Id = 5,
+                            AccommodationTypeId = 3,
+                            Amount = 5000m,
+                            IsActive = true,
+                            Period = "PerDay",
+                            RateBasis = "Flat"
+                        },
+                        new
+                        {
+                            Id = 6,
+                            AccommodationTypeId = 5,
+                            Amount = 500m,
+                            IsActive = true,
+                            Period = "PerDay",
+                            RateBasis = "Flat"
+                        },
+                        new
+                        {
+                            Id = 7,
+                            AccommodationTypeId = 6,
+                            Amount = 100m,
+                            IsActive = true,
+                            RateBasis = "PerGuest"
                         });
                 });
 
@@ -699,6 +761,17 @@ namespace RovensPlaceSystem.Migrations.Postgres
                         .IsRequired();
 
                     b.Navigation("AccommodationType");
+                });
+
+            modelBuilder.Entity("RovensPlaceSystem.Models.PriceChange", b =>
+                {
+                    b.HasOne("RovensPlaceSystem.Models.PriceRule", "PriceRule")
+                        .WithMany()
+                        .HasForeignKey("PriceRuleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("PriceRule");
                 });
 
             modelBuilder.Entity("RovensPlaceSystem.Models.PriceRule", b =>

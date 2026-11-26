@@ -1,0 +1,221 @@
+@using RovensPlaceSystem.Models
+@using RovensPlaceSystem.Services
+@using Pricing = RovensPlaceSystem.Services.AccommodationPricingService
+@inject AccommodationPricingService PricingService
+@inject ILogger<ManagePrices> Logger
+
+<section id="manage-prices" class="pricing-panel" aria-labelledby="manage-prices-title" aria-busy="@(busy ? "true" : "false")">
+    <h2 id="manage-prices-title">Manage prices</h2>
+    @if (accessDenied)
+    {
+        <p class="error" role="alert">Sign in as Admin to manage prices.</p>
+    }
+    else
+    {
+        <label class="pricing-picker" for="pricing-accommodation">Accommodation
+            <select id="pricing-accommodation" @bind="selectedType" @bind:after="LoadEditorAsync" disabled="@busy">
+                @foreach (var stay in AccommodationCatalog.Stays)
+                {
+                    <option value="@stay.AccommodationTypeId">@stay.Name</option>
+                }
+            </select>
+        </label>
+
+        @if (!string.IsNullOrWhiteSpace(message))
+        {
+            <p class="@(error ? "error" : "notice")" role="status">@message</p>
+            @if (error)
+            {
+                <button class="secondary-button" type="button" disabled="@busy" @onclick="ReloadAsync">Reload prices</button>
+            }
+        }
+
+        @if (current is { } sheet && sheet.Rates.Count > 0)
+        {
+            <div class="pricing-workspace">
+                <form class="pricing-editor" aria-labelledby="pricing-edit-title" @onsubmit="PublishAsync" @onsubmit:preventDefault="true">
+                    <h3 id="pricing-edit-title">Edit rates</h3>
+                    @foreach (var draft in sheet.Rates)
+                    {
+                        <label class="pricing-rate" @key="draft.Published.Id">
+                            <span>@Pricing.RateLabel(draft.Published) <small>(₱)</small></span>
+                            <input type="number" inputmode="decimal" min="0" max="99999999.99" step="0.01" required disabled="@busy"
+                                   @bind="draft.Amount" @bind:event="oninput" />
+                        </label>
+                    }
+                    <div class="button-row">
+                        <button class="primary-button" type="submit" disabled="@(busy || !sheet.HasChanges || !sheet.HasAmounts)">@(busy ? "Saving…" : "Publish rates")</button>
+                        <button class="secondary-button" type="button" disabled="@(busy || !sheet.HasChanges)" @onclick="DiscardChanges">Discard changes</button>
+                    </div>
+                </form>
+
+                <section class="pricing-guest-preview" aria-labelledby="pricing-preview-title">
+                    <h3 id="pricing-preview-title">Reservations preview</h3>
+                    <h4>Currently displayed</h4>
+                    <ul>
+                        @foreach (var draft in sheet.Rates)
+                        {
+                            <li>@Pricing.FormatRate(draft.Published, draft.Published.Amount)</li>
+                        }
+                    </ul>
+                    <div class="pricing-after">
+                        <h4>After publishing</h4>
+                        <ul>
+                            @foreach (var draft in sheet.Rates)
+                            {
+                                <li>@(draft.Amount.HasValue ? Pricing.FormatRate(draft.Published, draft.Amount.Value) : "Enter an amount")</li>
+                            }
+                        </ul>
+                    </div>
+                </section>
+            </div>
+
+            <details class="pricing-history" @key="selectedType">
+                <summary>Recent rate changes</summary>
+                @if (sheet.History.Count == 0)
+                {
+                    <p>No changes recorded for this accommodation yet.</p>
+                }
+                else
+                {
+                    <ul>
+                        @foreach (var change in sheet.History)
+                        {
+                            <li>
+                                <strong>@Pricing.RateLabel(change.PriceRule)</strong>
+                                <span>@Pricing.FormatAmount(change.PreviousAmount) → @Pricing.FormatAmount(change.NewAmount)</span>
+                                <small>@FormatManilaTime(change.ChangedAtUtc) · @change.ChangedBy</small>
+                            </li>
+                        }
+                    </ul>
+                }
+            </details>
+        }
+        else if (busy)
+        {
+            <p role="status">Loading rates…</p>
+        }
+        else if (current is not null)
+        {
+            <p>No rates are listed for this accommodation.</p>
+        }
+    }
+</section>
+
+@code {
+    private int selectedType = AccommodationCatalog.Stays[0].AccommodationTypeId;
+    private readonly Dictionary<int, EditorSheet> sheets = new();
+    private EditorSheet? current;
+    private bool busy;
+    private bool accessDenied;
+    private bool error;
+    private string message = "";
+
+    protected override Task OnInitializedAsync() => LoadEditorAsync();
+
+    private async Task LoadEditorAsync()
+    {
+        if (busy) return;
+        message = "";
+        error = false;
+        var type = selectedType;
+        if (sheets.TryGetValue(type, out current)) return;
+        busy = true;
+        try
+        {
+            current = await ReadEditorAsync(type);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            accessDenied = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load accommodation prices");
+            message = "Could not load rates. Select Reload prices to try again.";
+            error = true;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task<EditorSheet> ReadEditorAsync(int type)
+    {
+        var (rates, history) = await PricingService.GetEditorAsync(type);
+        return sheets[type] = new EditorSheet(rates.Select(rate => new DraftRate(rate)).ToList(), history);
+    }
+
+    private async Task ReloadAsync()
+    {
+        if (busy) return;
+        sheets.Remove(selectedType);
+        await LoadEditorAsync();
+    }
+
+    private void DiscardChanges()
+    {
+        if (current is null || busy) return;
+        foreach (var draft in current.Rates)
+            draft.Amount = draft.Published.Amount;
+        message = "";
+        error = false;
+    }
+
+    private async Task PublishAsync()
+    {
+        if (busy || current is not { HasChanges: true, HasAmounts: true } sheet) return;
+        busy = true;
+        message = "";
+        error = false;
+        var type = selectedType;
+        try
+        {
+            await PricingService.PublishAsync(type, sheet.Rates.Select(draft =>
+                new Pricing.PriceEdit(draft.Published.Id, draft.Published.Amount, draft.Amount!.Value)).ToList());
+            current = await ReadEditorAsync(type);
+            message = "Rates published. The new prices are available in Reservations and Resort Information.";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            accessDenied = true;
+        }
+        catch (ArgumentException exception)
+        {
+            message = exception.Message;
+            error = true;
+        }
+        catch (InvalidOperationException exception)
+        {
+            Logger.LogWarning(exception, "Could not publish accommodation prices");
+            message = "Could not confirm the price update. Reload prices to review the published amounts.";
+            error = true;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not confirm the accommodation price update");
+            message = "Could not confirm the price update. Reload prices to review the published amounts.";
+            error = true;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private static string FormatManilaTime(DateTime utc) =>
+        new DateTimeOffset(utc, TimeSpan.Zero).ToOffset(TimeSpan.FromHours(8)).ToString("MMM d, yyyy h:mm tt") + " Manila time";
+
+    private sealed class DraftRate(PriceRule published)
+    {
+        public PriceRule Published { get; } = published;
+        public decimal? Amount { get; set; } = published.Amount;
+    }
+
+    private sealed record EditorSheet(List<DraftRate> Rates, List<PriceChange> History)
+    {
+        public bool HasChanges => Rates.Any(rate => rate.Amount != rate.Published.Amount);
+        public bool HasAmounts => Rates.All(rate => rate.Amount is >= 0m and <= Pricing.MaximumAmount);
+    }
+}

@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using RovensPlaceSystem.Data;
@@ -9,6 +10,19 @@ public sealed class AccountService(
     RovensPlaceDbContext database,
     IPasswordHasher<ResortAccount> passwordHasher)
 {
+    internal static async Task<string> RequireActiveOwnerAsync(RovensPlaceDbContext database, ClaimsPrincipal user)
+    {
+        var stamp = user.FindFirstValue("SecurityStamp");
+        if (user.Identity?.IsAuthenticated != true || !user.IsInRole("Owner") ||
+            !int.TryParse(user.FindFirstValue("AccountId"), out var accountId) || string.IsNullOrWhiteSpace(stamp))
+            throw new UnauthorizedAccessException("Admin sign-in is required.");
+
+        return await database.ResortAccounts.Where(account => account.Id == accountId && account.IsActive &&
+                account.Role == "Owner" && account.SecurityStamp == stamp)
+            .Select(account => account.Username).SingleOrDefaultAsync()
+            ?? throw new UnauthorizedAccessException("Admin sign-in is required.");
+    }
+
     public async Task EnsureInitialOwnerAsync(CancellationToken cancellationToken = default)
     {
         if (await database.ResortAccounts.AnyAsync(account => account.Role == "Owner", cancellationToken))

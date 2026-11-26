@@ -43,6 +43,7 @@ builder.Services.AddScoped<IGuestAvailabilityLookup>(serviceProvider =>
 builder.Services.AddScoped<AssistantKnowledgeService>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<DailyIncomeService>();
+builder.Services.AddScoped<AccommodationPricingService>();
 builder.Services.AddScoped<IPasswordHasher<ResortAccount>, PasswordHasher<ResortAccount>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>

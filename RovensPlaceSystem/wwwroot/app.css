@@ -446,6 +446,35 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .income-editor { margin-top: 18px; }
 .income-editor h3 { margin: 0; font-size: 17px; }
 .income-editor .button-row { margin-top: 12px; }
+.pricing-panel {
+    max-width: 900px;
+    margin-top: 18px;
+    padding: clamp(14px, 4vw, 28px);
+    border: 1px solid #dedbd0;
+    border-radius: 8px;
+    background: #fffefa;
+}
+.pricing-panel h2 { margin: 0; font: 400 28px/1.25 Georgia, serif; }
+.pricing-panel h3 { margin: 0 0 10px; font-size: 17px; }
+.pricing-panel h4 { margin: 0; color: #53675e; font-size: 14px; }
+.pricing-picker { display: grid; max-width: 330px; gap: 4px; margin: 12px 0 18px; }
+.pricing-workspace { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.pricing-editor { min-width: 0; }
+.pricing-rate { display: grid; grid-template-columns: minmax(0, 1fr) minmax(100px, 140px); align-items: center; gap: 8px; margin-bottom: 8px; }
+.pricing-panel select, .pricing-panel input { width: 100%; min-width: 0; min-height: 44px; padding: 8px; border: 1px solid #a3b2a7; border-radius: 4px; background: #fffefa; color: #173d35; font-size: 16px; }
+.pricing-rate input { text-align: right; font-variant-numeric: tabular-nums; }
+.pricing-editor .button-row { margin-top: 12px; }
+.pricing-editor button:disabled { opacity: .55; cursor: not-allowed; }
+.pricing-guest-preview { padding: 14px; border: 1px solid #dedbd0; border-radius: 6px; }
+.pricing-guest-preview ul, .pricing-history ul { margin: 5px 0 0; padding: 0; list-style: none; }
+.pricing-after { margin-top: 12px; padding: 8px; background: #edf4ed; border-radius: 4px; }
+.pricing-history { margin-top: 18px; border-top: 1px solid #dedbd0; padding-top: 12px; }
+.pricing-history summary { cursor: pointer; font-weight: 700; }
+.pricing-history li { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 7px 0; border-bottom: 1px solid #e7e3d9; }
+.pricing-history small { color: #53675e; }
+@media (max-width: 640px) {
+    .pricing-workspace { grid-template-columns: minmax(0, 1fr); }
+}
 .staff-account-settings { margin-top: 8px; padding: 20px; border: 1px solid #e7e3d9; background: #fffefa; }
 .staff-account-settings > h3 { margin-top: 24px; color: #29483e; }
 .staff-account-settings > h3:first-child { margin-top: 0; }

@@ -12,6 +12,7 @@ public class RovensPlaceDbContext : DbContext
     public DbSet<AccommodationType> AccommodationTypes => Set<AccommodationType>();
     public DbSet<AccommodationUnit> AccommodationUnits => Set<AccommodationUnit>();
     public DbSet<PriceRule> PriceRules => Set<PriceRule>();
+    public DbSet<PriceChange> PriceChanges => Set<PriceChange>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<ResortClosure> ResortClosures => Set<ResortClosure>();
     public DbSet<UnitMaintenance> UnitMaintenances => Set<UnitMaintenance>();
@@ -94,7 +95,21 @@ public class RovensPlaceDbContext : DbContext
                 new PriceRule { Id = 1, AccommodationTypeId = 1, MinimumGuests = 2, MaximumGuests = 3, Amount = 1500m, RateBasis = "GuestTier", Period = "PerDay", IsActive = true },
                 new PriceRule { Id = 2, AccommodationTypeId = 1, MinimumGuests = 4, MaximumGuests = 4, Amount = 2000m, RateBasis = "GuestTier", Period = "PerDay", IsActive = true },
                 new PriceRule { Id = 3, AccommodationTypeId = 1, MinimumGuests = 5, MaximumGuests = 6, Amount = 2500m, RateBasis = "GuestTier", Period = "PerDay", IsActive = true },
-                new PriceRule { Id = 4, AccommodationTypeId = 2, Amount = 3500m, RateBasis = "Flat", Period = null, IsActive = true });
+                new PriceRule { Id = 4, AccommodationTypeId = 2, Amount = 3500m, RateBasis = "Flat", Period = null, IsActive = true },
+                new PriceRule { Id = 5, AccommodationTypeId = 3, Amount = 5000m, RateBasis = "Flat", Period = "PerDay", IsActive = true },
+                new PriceRule { Id = 6, AccommodationTypeId = 5, Amount = 500m, RateBasis = "Flat", Period = "PerDay", IsActive = true },
+                new PriceRule { Id = 7, AccommodationTypeId = 6, Amount = 100m, RateBasis = "PerGuest", IsActive = true });
+        });
+
+        modelBuilder.Entity<PriceChange>(entity =>
+        {
+            entity.ToTable("PriceChanges");
+            entity.Property(change => change.PreviousAmount).HasPrecision(10, 2);
+            entity.Property(change => change.NewAmount).HasPrecision(10, 2);
+            entity.Property(change => change.ChangedBy).HasMaxLength(100).IsRequired();
+            entity.HasOne(change => change.PriceRule).WithMany().HasForeignKey(change => change.PriceRuleId)
+                .OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(change => change.ChangedAtUtc);
         });
 
         modelBuilder.Entity<Reservation>(entity =>

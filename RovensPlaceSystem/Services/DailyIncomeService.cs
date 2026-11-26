@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.EntityFrameworkCore;
 using RovensPlaceSystem.Data;
@@ -53,17 +52,8 @@ public sealed class DailyIncomeService(IServiceScopeFactory scopeFactory, Authen
 
     private async Task<RovensPlaceDbContext> GetOwnerDatabaseAsync(IServiceProvider services)
     {
-        var user = (await authentication.GetAuthenticationStateAsync()).User;
-        var stamp = user.FindFirstValue("SecurityStamp");
-        if (user.Identity?.IsAuthenticated != true || !user.IsInRole("Owner") ||
-            !int.TryParse(user.FindFirstValue("AccountId"), out var accountId) || string.IsNullOrWhiteSpace(stamp))
-            throw new UnauthorizedAccessException("Admin sign-in is required.");
-
         var database = services.GetRequiredService<RovensPlaceDbContext>();
-        if (!await database.ResortAccounts.AnyAsync(account => account.Id == accountId && account.IsActive &&
-            account.Role == "Owner" && account.SecurityStamp == stamp))
-            throw new UnauthorizedAccessException("Admin sign-in is required.");
-
+        await AccountService.RequireActiveOwnerAsync(database, (await authentication.GetAuthenticationStateAsync()).User);
         return database;
     }
 

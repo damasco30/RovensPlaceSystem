@@ -1,0 +1,72 @@
+@using System.Globalization
+@using RovensPlaceSystem.Models
+@using RovensPlaceSystem.Services
+@inject GuestFeedbackService FeedbackService
+@inject ILogger<GuestFeedbackSummary> Logger
+
+<section id="guest-ratings" class="public-guest-ratings" aria-labelledby="guest-ratings-title">
+    <div class="public-guest-ratings-heading">
+        <h2 id="guest-ratings-title">Guest ratings</h2>
+        <GuestFeedbackForm FeedbackSaved="LoadRatingsAsync" />
+    </div>
+    <div aria-live="polite">
+        @if (unavailable)
+        {
+            <p>Guest ratings are temporarily unavailable.</p>
+        }
+        else if (ratings is null)
+        {
+            <p>Loading guest ratings…</p>
+        }
+        else
+        {
+            <dl class="guest-feedback-ratings">
+                @foreach (var topic in RatingTopics)
+                {
+                    <div>
+                        <dt>@topic experience</dt>
+                        @if (ratings.TryGetValue(topic, out var summary))
+                        {
+                            <dd>
+                                <strong>@summary.Average.ToString("0.00", CultureInfo.InvariantCulture) out of 5</strong>
+                                <span>@summary.Count @(summary.Count == 1 ? "rating" : "ratings")</span>
+                            </dd>
+                        }
+                        else
+                        {
+                            <dd>No ratings yet.</dd>
+                        }
+                    </div>
+                }
+            </dl>
+        }
+    </div>
+    <aside class="public-guest-ratings-history" aria-labelledby="previous-evaluation-title">
+        <h3 id="previous-evaluation-title">Previous research evaluation</h3>
+        <p><strong>Previous website evaluation: 3.64 out of 5 — Agree</strong></p>
+        <p>Based on 50 prospective guests’ responses across 15 evaluated statements.</p>
+        <p class="previous-evaluation-method">Five-point agreement questionnaire about the website.</p>
+    </aside>
+</section>
+
+@code {
+    private static readonly GuestFeedbackTopic[] RatingTopics = [GuestFeedbackTopic.Resort, GuestFeedbackTopic.Website];
+    private Dictionary<GuestFeedbackTopic, GuestFeedbackService.RatingSummary>? ratings;
+    private bool unavailable;
+
+    protected override Task OnInitializedAsync() => LoadRatingsAsync();
+
+    private async Task LoadRatingsAsync()
+    {
+        try
+        {
+            ratings = await FeedbackService.ReadPublicRatingsAsync();
+            unavailable = false;
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not load public guest ratings");
+            unavailable = true;
+        }
+    }
+}

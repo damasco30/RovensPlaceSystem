@@ -5,25 +5,33 @@
 @inject IJSRuntime JS
 @inject ILogger<GuestFeedbackForm> Logger
 
-<button id="guest-feedback-trigger" class="guest-feedback-trigger" type="button" aria-haspopup="dialog"
-        aria-controls="guest-feedback-dialog" @onclick="OpenFeedbackAsync">Give feedback</button>
-@if (!string.IsNullOrWhiteSpace(receipt))
-{
-    <p class="guest-feedback-receipt" role="status">@receipt</p>
-}
+<div class="guest-feedback-actions">
+    <button id="guest-feedback-trigger" class="primary-button" type="button" aria-haspopup="dialog"
+            aria-controls="guest-feedback-dialog" @onclick="OpenFeedbackAsync">Give feedback</button>
+    @if (!string.IsNullOrWhiteSpace(receipt))
+    {
+        <p class="guest-feedback-receipt" role="status">@receipt</p>
+    }
+</div>
 
 <dialog class="guest-feedback-dialog" id="guest-feedback-dialog" aria-labelledby="guest-feedback-title" @ref="dialog">
     <header class="guest-feedback-header">
         <h2 id="guest-feedback-title">Share your feedback</h2>
         <form method="dialog"><button class="secondary-button" type="submit" disabled="@sending" aria-label="Close feedback form">Close ×</button></form>
     </header>
-    <p>Your feedback goes to resort management.</p>
-    <form class="guest-feedback-form" @onsubmit="SendFeedbackAsync" @onsubmit:preventDefault="true">
-        <label for="guest-feedback-topic">What would you like to review?</label>
-        <select id="guest-feedback-topic" @bind="topic" autofocus disabled="@sending">
+    <p>Your numerical rating contributes to the public average. Your individual response and written feedback are visible only to the resort administrator.</p>
+    <form class="guest-feedback-form" novalidate @onsubmit="SendFeedbackAsync" @onsubmit:preventDefault="true">
+        <label for="guest-feedback-topic">What would you like to rate?</label>
+        <select id="guest-feedback-topic" @bind="topic" @bind:after="ResetVisitConfirmation" autofocus disabled="@sending">
             <option value="@GuestFeedbackTopic.Website">Website experience</option>
             <option value="@GuestFeedbackTopic.Resort">Resort experience</option>
         </select>
+        @if (topic == GuestFeedbackTopic.Resort)
+        {
+            <label class="guest-feedback-visit">
+                <input type="checkbox" @bind="visitedResort" disabled="@sending" required /> I have visited Roven’s Place Resort
+            </label>
+        }
         <fieldset disabled="@sending" aria-describedby="guest-feedback-scale">
             <legend>Overall rating</legend>
             <div class="guest-feedback-rating">
@@ -39,61 +47,68 @@
             </div>
             <div class="guest-feedback-scale" id="guest-feedback-scale"><span>Very dissatisfied</span><span>Very satisfied</span></div>
         </fieldset>
-        <label for="guest-feedback-comment">What could we improve? <small>(Optional)</small></label>
+        <label for="guest-feedback-comment">Private comment or suggestion <small>(optional)</small></label>
         <textarea id="guest-feedback-comment" rows="3" maxlength="@GuestFeedbackService.CommentLimit"
                   @bind="comment" disabled="@sending"></textarea>
         @if (!string.IsNullOrWhiteSpace(error))
         {
             <p class="error" role="alert">@error</p>
         }
-        <button class="primary-button" type="submit" disabled="@sending">@(sending ? "Sending…" : "Send feedback")</button>
+        <button id="guest-feedback-submit" class="primary-button" type="submit" disabled="@sending">@(sending ? "Sending…" : "Send feedback")</button>
     </form>
 </dialog>
 
-<dialog class="reservation-notification guest-feedback-confirmation"
+<dialog class="reservation-notification @(error.Length > 0 ? "reservation-notification-error" : null)"
         aria-labelledby="guest-feedback-confirmation-title" aria-describedby="guest-feedback-confirmation-message"
         @ref="confirmationDialog">
     <div class="reservation-notification-heading">
-        <span class="reservation-notification-icon" aria-hidden="true">✓</span>
-        <h2 id="guest-feedback-confirmation-title">Feedback received</h2>
+        <span class="reservation-notification-icon" aria-hidden="true">@(error.Length > 0 ? "!" : "✓")</span>
+        <h2 id="guest-feedback-confirmation-title">@(error.Length > 0 ? "Could not send feedback" : "Feedback received")</h2>
     </div>
-    <p id="guest-feedback-confirmation-message">@receipt</p>
+    <p id="guest-feedback-confirmation-message">@(error.Length > 0 ? error : receipt)</p>
     <form method="dialog">
         <button class="primary-button" type="submit" autofocus>Close</button>
     </form>
 </dialog>
 
 @code {
+    [Parameter] public EventCallback FeedbackSaved { get; set; }
+
     private ElementReference dialog;
     private ElementReference confirmationDialog;
     private IJSObjectReference? navigation;
     private GuestFeedbackTopic topic = GuestFeedbackTopic.Website;
+    private bool visitedResort;
     private int rating;
     private string comment = "";
     private string receipt = "";
     private string error = "";
     private bool sending;
-    private bool showConfirmation;
+    private bool showNotification;
+    private bool notificationOpening;
+
+    private void ResetVisitConfirmation() => visitedResort = false;
 
     private async Task OpenFeedbackAsync()
     {
         receipt = "";
+        error = "";
         navigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
         await navigation.InvokeVoidAsync("showNotice", dialog, "#guest-feedback-trigger");
     }
 
     private async Task SendFeedbackAsync()
     {
-        if (sending) return;
+        if (sending || showNotification) return;
         sending = true;
         error = "";
         try
         {
-            await FeedbackService.SubmitAsync(topic, rating, comment);
+            await FeedbackService.SubmitAsync(topic, rating, comment, visitedResort);
             receipt = $"Thank you. Your {topic.ToString().ToLowerInvariant()} feedback was sent.";
             rating = 0;
             comment = "";
-            showConfirmation = true;
+            visitedResort = false;
         }
         catch (ArgumentException exception)
         {
@@ -106,24 +121,33 @@
         }
         finally
         {
+            showNotification = true;
             sending = false;
         }
+
+        if (error.Length == 0) await FeedbackSaved.InvokeAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (!showConfirmation || navigation is null) return;
-        showConfirmation = false;
+        if (!showNotification || notificationOpening || navigation is null) return;
+        notificationOpening = true;
 
         try
         {
-            await navigation.InvokeVoidAsync("closeDialog", dialog);
-            await navigation.InvokeVoidAsync("showNotice", confirmationDialog, "#guest-feedback-trigger");
+            var success = error.Length == 0;
+            if (success) await navigation.InvokeVoidAsync("closeDialog", dialog);
+            await navigation.InvokeVoidAsync("showNotice", confirmationDialog, success ? "#guest-feedback-trigger" : "#guest-feedback-submit");
         }
         catch (JSDisconnectedException) { }
         catch (JSException exception)
         {
-            Logger.LogError(exception, "Could not open the guest feedback confirmation");
+            Logger.LogError(exception, "Could not open the guest feedback notification");
+        }
+        finally
+        {
+            showNotification = false;
+            notificationOpening = false;
         }
     }
 

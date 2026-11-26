@@ -1,8 +1,16 @@
 export function showForm(form) {
-    if (!form?.isConnected) return;
+    focusSection(form);
+}
 
-    form.querySelector("h2")?.focus({ preventScroll: true });
-    form.scrollIntoView({
+export function showSection(id) {
+    focusSection(document.getElementById(id));
+}
+
+function focusSection(section) {
+    if (!section?.isConnected) return;
+
+    section.querySelector("h2")?.focus({ preventScroll: true });
+    section.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
         block: "start"
     });

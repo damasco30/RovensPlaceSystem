@@ -57,7 +57,7 @@ The system does **not** automatically check guests out or mark rooms clean when 
 
 ### Public ratings and private feedback
 
-This is a panel-requested refinement within the project's existing prototyping approach. The **Guest ratings** section above the footer shows a separate two-decimal average out of 5 and response count for **Resort experience** and **Website experience**. An empty category shows **No ratings yet.** The public database query returns only the category, average, and count of valid 1–5 submissions. Valid low ratings and criticism count on the same basis as other submissions.
+This is a panel-requested refinement within the project's existing prototyping approach. The **Guest ratings** section is at the end of **Resort information**. The **Guest ratings and feedback** link under **Guest Help** opens Resort information and takes the visitor directly to the section. It shows a separate two-decimal average out of 5 and response count for **Resort experience** and **Website experience**. An empty category shows **No ratings yet.** The public database query returns only the category, average, and count of valid 1–5 submissions. Valid low ratings and criticism count on the same basis as other submissions.
 
 **Give feedback** accepts one category per submission without a guest account. Website visitors can rate the website independently. Resort feedback is optional and requires the visitor to confirm they have visited. Visit confirmation is self-reported. Comments or suggestions are optional and private. The form explains visibility before submission, keeps the draft if validation fails, and displays a success or error pop-up.
 

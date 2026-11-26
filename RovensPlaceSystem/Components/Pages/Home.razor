@@ -199,6 +199,7 @@
             </div>
             <p class="prototype-note">Accommodation capacity and included amenities can vary. Please confirm what is included with resort staff when you book.</p>
         </section>
+        <GuestFeedbackSummary />
     }
     else if (currentPage == "staff-login")
     {
@@ -763,7 +764,6 @@
             }
         </section>
     }
-    <GuestFeedbackSummary />
 </main>
 
 @if (pendingStayActionId.HasValue)
@@ -808,7 +808,7 @@
             <a href="tel:09279957606">0927 995 7606</a>
             <a href="tel:09061078860">0906 107 8860</a>
             <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Facebook page</a>
-            <a href="#guest-ratings">Guest ratings and feedback</a>
+            <a href="/?section=guest-ratings#guest-ratings" @onclick="GoGuestRatingsAsync" @onclick:preventDefault="true">Guest ratings and feedback</a>
         </section>
         <section class="footer-column">
             <h2>VISIT</h2>
@@ -859,6 +859,8 @@
     private string currentPage = "home";
     [SupplyParameterFromQuery(Name = "staff")]
     public string? StaffMode { get; set; }
+    [SupplyParameterFromQuery(Name = "section")]
+    public string? GuestSection { get; set; }
     private ClaimsPrincipal currentUser = new(new ClaimsIdentity());
     private bool isOwner => currentUser.IsInRole("Owner");
     private bool isStaffUser => isOwner || currentUser.IsInRole("Staff");
@@ -874,6 +876,7 @@
     private bool showReservationForm;
     private bool isSubmittingReservation;
     private bool scrollToReservationForm;
+    private bool scrollToGuestRatings;
     private ElementReference reservationForm;
     private ElementReference reservationNotification;
     private ReservationNotice? reservationNotice;
@@ -978,7 +981,11 @@
         var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
         currentUser = authenticationState.User;
 
-        if (StaffMode == "1")
+        if (GuestSection == "guest-ratings")
+        {
+            await GoGuestRatingsAsync();
+        }
+        else if (StaffMode == "1")
         {
             if (isStaffUser)
                 await LoadStaffDeskAsync();
@@ -1040,6 +1047,12 @@
     {
         currentPage = "resort";
         await LoadPublishedRatesAsync();
+    }
+
+    private Task GoGuestRatingsAsync()
+    {
+        scrollToGuestRatings = true;
+        return GoResort();
     }
 
     private async Task LoadPublishedRatesAsync()
@@ -1458,6 +1471,16 @@
                 (currentPage == "staff" ? "#request-details-title" : "#reservation-form-message");
             reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
             await reservationNavigation.InvokeVoidAsync("showNotice", reservationNotification, focusTarget);
+        }
+
+        if (scrollToGuestRatings)
+        {
+            scrollToGuestRatings = false;
+            if (currentPage == "resort")
+            {
+                reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+                await reservationNavigation.InvokeVoidAsync("showSection", "guest-ratings");
+            }
         }
 
         if (!scrollToReservationForm) return;

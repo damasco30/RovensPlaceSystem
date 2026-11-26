@@ -583,6 +583,17 @@ th { background: #edf0e9; color: #29483e; }
 .footer-column .guest-feedback-dialog .secondary-button { background: #fffefa; color: #173d35; }
 .footer-column .guest-feedback-dialog .primary-button { justify-self: start; background: #173d35; color: #fffefa; }
 .footer-column .guest-feedback-dialog button:disabled { opacity: .6; cursor: wait; }
+.footer-column .guest-feedback-confirmation h2 { margin: 0; color: inherit; font-size: clamp(20px, 5vw, 25px); letter-spacing: normal; }
+.footer-column .guest-feedback-confirmation p { margin: 16px 0 20px; color: #344c43; }
+.footer-column .guest-feedback-confirmation .primary-button {
+    padding: 8px 16px;
+    border: 1px solid #173d35;
+    border-radius: 4px;
+    background: #173d35;
+    color: #fffefa;
+    font-weight: 700;
+    text-align: center;
+}
 .guest-feedback-inbox { max-width: 760px; margin: 18px 0 0; padding: clamp(14px, 4vw, 24px); border: 1px solid #dedbd0; border-radius: 8px; background: #fffefa; }
 .guest-feedback-inbox h2 { margin: 0 0 12px; font: 400 26px/1.25 Georgia, serif; }
 .guest-feedback-filters, .guest-feedback-page { display: flex; flex-wrap: wrap; gap: 8px; }

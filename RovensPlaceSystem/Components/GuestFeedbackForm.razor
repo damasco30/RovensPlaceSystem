@@ -50,8 +50,22 @@
     </form>
 </dialog>
 
+<dialog class="reservation-notification guest-feedback-confirmation"
+        aria-labelledby="guest-feedback-confirmation-title" aria-describedby="guest-feedback-confirmation-message"
+        @ref="confirmationDialog">
+    <div class="reservation-notification-heading">
+        <span class="reservation-notification-icon" aria-hidden="true">✓</span>
+        <h2 id="guest-feedback-confirmation-title">Feedback received</h2>
+    </div>
+    <p id="guest-feedback-confirmation-message">@receipt</p>
+    <form method="dialog">
+        <button class="primary-button" type="submit" autofocus>Close</button>
+    </form>
+</dialog>
+
 @code {
     private ElementReference dialog;
+    private ElementReference confirmationDialog;
     private IJSObjectReference? navigation;
     private GuestFeedbackTopic topic = GuestFeedbackTopic.Website;
     private int rating;
@@ -59,6 +73,7 @@
     private string receipt = "";
     private string error = "";
     private bool sending;
+    private bool showConfirmation;
 
     private async Task OpenFeedbackAsync()
     {
@@ -78,23 +93,37 @@
             receipt = $"Thank you. Your {topic.ToString().ToLowerInvariant()} feedback was sent.";
             rating = 0;
             comment = "";
-            if (navigation is not null)
-                await navigation.InvokeVoidAsync("closeDialog", dialog);
+            showConfirmation = true;
         }
         catch (ArgumentException exception)
         {
             error = exception.Message;
         }
-        catch (JSDisconnectedException) { }
         catch (Exception exception)
         {
-            Logger.LogError(exception, "Could not confirm guest feedback submission");
-            if (string.IsNullOrWhiteSpace(receipt))
-                error = "Could not confirm that your feedback was saved. Please try again later.";
+            Logger.LogError(exception, "Could not save guest feedback");
+            error = "Could not confirm that your feedback was saved. Please try again later.";
         }
         finally
         {
             sending = false;
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!showConfirmation || navigation is null) return;
+        showConfirmation = false;
+
+        try
+        {
+            await navigation.InvokeVoidAsync("closeDialog", dialog);
+            await navigation.InvokeVoidAsync("showNotice", confirmationDialog, "#guest-feedback-trigger");
+        }
+        catch (JSDisconnectedException) { }
+        catch (JSException exception)
+        {
+            Logger.LogError(exception, "Could not open the guest feedback confirmation");
         }
     }
 

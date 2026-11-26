@@ -355,6 +355,11 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .request-status-editor.with-room-picker > .reservation-confirm { font-size: 14px; }
 .request-details-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .request-details-actions:not(:empty) { margin-top: 12px; }
+.room-reassignment { display: grid; gap: 8px; min-width: 0; margin: 16px 0 0; padding: 14px; border: 1px solid #dedbd0; border-radius: 6px; }
+.room-reassignment legend { padding: 0 6px; font-weight: 700; }
+.room-reassignment select { width: 100%; }
+.room-reassignment .room-reassignment-hold { display: flex; align-items: center; gap: 8px; }
+.room-reassignment .room-reassignment-hold input { width: auto; min-height: auto; }
 .request-action-note { font-size: 14px; }
 .request-tabs button:focus-visible, .request-toolbar :focus-visible, .request-details :focus-visible {
     outline: 2px solid #8a602d;

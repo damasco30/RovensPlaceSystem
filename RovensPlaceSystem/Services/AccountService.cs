@@ -10,17 +10,24 @@ public sealed class AccountService(
     RovensPlaceDbContext database,
     IPasswordHasher<ResortAccount> passwordHasher)
 {
-    internal static async Task<string> RequireActiveOwnerAsync(RovensPlaceDbContext database, ClaimsPrincipal user)
+    internal static Task<string> RequireActiveOwnerAsync(RovensPlaceDbContext database, ClaimsPrincipal user) =>
+        RequireActiveAccountAsync(database, user, "Owner", "Admin sign-in is required.");
+
+    internal static Task<string> RequireActiveDeskAccountAsync(RovensPlaceDbContext database, ClaimsPrincipal user) =>
+        RequireActiveAccountAsync(database, user, user.IsInRole("Owner") ? "Owner" : "Staff", "Staff sign-in is required.");
+
+    private static async Task<string> RequireActiveAccountAsync(
+        RovensPlaceDbContext database, ClaimsPrincipal user, string role, string error)
     {
         var stamp = user.FindFirstValue("SecurityStamp");
-        if (user.Identity?.IsAuthenticated != true || !user.IsInRole("Owner") ||
+        if (user.Identity?.IsAuthenticated != true || !user.IsInRole(role) ||
             !int.TryParse(user.FindFirstValue("AccountId"), out var accountId) || string.IsNullOrWhiteSpace(stamp))
-            throw new UnauthorizedAccessException("Admin sign-in is required.");
+            throw new UnauthorizedAccessException(error);
 
         return await database.ResortAccounts.Where(account => account.Id == accountId && account.IsActive &&
-                account.Role == "Owner" && account.SecurityStamp == stamp)
+                account.Role == role && account.SecurityStamp == stamp)
             .Select(account => account.Username).SingleOrDefaultAsync()
-            ?? throw new UnauthorizedAccessException("Admin sign-in is required.");
+            ?? throw new UnauthorizedAccessException(error);
     }
 
     public async Task EnsureInitialOwnerAsync(CancellationToken cancellationToken = default)

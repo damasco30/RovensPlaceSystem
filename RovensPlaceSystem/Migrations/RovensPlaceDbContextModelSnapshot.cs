@@ -637,6 +637,52 @@ namespace RovensPlaceSystem.Migrations
                     b.ToTable("Reservations", (string)null);
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.ReservationRoomMove", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("AdditionalCharge")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("ChangedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ChangedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("GuestRequested")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PreviousRoom")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ReplacementRoom")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ReservationId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ReservationId");
+
+                    b.ToTable("ReservationRoomMoves", (string)null);
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.ReservationUnitAssignment", b =>
                 {
                     b.Property<int>("ReservationId")
@@ -813,6 +859,17 @@ namespace RovensPlaceSystem.Migrations
                     b.Navigation("AccommodationUnit");
                 });
 
+            modelBuilder.Entity("RovensPlaceSystem.Models.ReservationRoomMove", b =>
+                {
+                    b.HasOne("RovensPlaceSystem.Models.Reservation", "Reservation")
+                        .WithMany("RoomMoves")
+                        .HasForeignKey("ReservationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Reservation");
+                });
+
             modelBuilder.Entity("RovensPlaceSystem.Models.ReservationUnitAssignment", b =>
                 {
                     b.HasOne("RovensPlaceSystem.Models.AccommodationUnit", "AccommodationUnit")
@@ -852,6 +909,8 @@ namespace RovensPlaceSystem.Migrations
 
             modelBuilder.Entity("RovensPlaceSystem.Models.Reservation", b =>
                 {
+                    b.Navigation("RoomMoves");
+
                     b.Navigation("UnitAssignments");
                 });
 #pragma warning restore 612, 618

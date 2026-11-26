@@ -360,6 +360,11 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .room-reassignment select { width: 100%; }
 .room-reassignment .room-reassignment-hold { display: flex; align-items: center; gap: 8px; }
 .room-reassignment .room-reassignment-hold input { width: auto; min-height: auto; }
+.room-reassignment textarea { width: 100%; resize: vertical; }
+.room-move-history { margin-top: 16px; }
+.room-move-history summary { font-weight: 700; cursor: pointer; }
+.room-move-history ul { display: grid; gap: 10px; padding-left: 20px; }
+.room-move-history li > * { display: block; overflow-wrap: anywhere; }
 .request-action-note { font-size: 14px; }
 .request-tabs button:focus-visible, .request-toolbar :focus-visible, .request-details :focus-visible {
     outline: 2px solid #8a602d;

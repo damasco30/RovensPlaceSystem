@@ -137,6 +137,18 @@ public class RovensPlaceDbContext : DbContext
                 .OnDelete(DeleteBehavior.Restrict);
         });
 
+        modelBuilder.Entity<ReservationRoomMove>(entity =>
+        {
+            entity.ToTable("ReservationRoomMoves");
+            entity.Property(move => move.PreviousRoom).HasMaxLength(30).IsRequired();
+            entity.Property(move => move.ReplacementRoom).HasMaxLength(30).IsRequired();
+            entity.Property(move => move.Reason).HasMaxLength(300).IsRequired();
+            entity.Property(move => move.ChangedBy).HasMaxLength(100).IsRequired();
+            entity.Property(move => move.AdditionalCharge).HasPrecision(10, 2);
+            entity.HasOne(move => move.Reservation).WithMany(reservation => reservation.RoomMoves)
+                .HasForeignKey(move => move.ReservationId).OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<ResortClosure>(entity =>
         {
             entity.ToTable("ResortClosures");

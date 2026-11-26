@@ -298,7 +298,7 @@
                         <dl class="request-facts">
                             <dt>Contact</dt><dd>@selectedRequest.Contact</dd>
                             <dt>Stay dates</dt><dd>@FormatStayDates(selectedRequest)</dd>
-                            <dt>Room type</dt><dd>@selectedRequest.StayName</dd>
+                            <dt>Booked room type</dt><dd>@selectedRequest.StayName</dd>
                             <dt>Group size</dt><dd>@selectedRequest.GuestCount</dd>
                             @if (!string.IsNullOrWhiteSpace(selectedRequest.AssignedUnitCodes))
                             {
@@ -436,18 +436,51 @@
                                                 <option value="@room.Id">@room.UnitCode</option>
                                             }
                                         </select>
+                                        var eligibleReplacements = roomReassignment.Replacements
+                                            .Where(room => showOtherRoomTypes || room.Room.AccommodationTypeId == VacatedRoomType).ToList();
+                                        <label class="room-reassignment-hold">
+                                            <input type="checkbox" @bind="showOtherRoomTypes" @bind:after="() => SelectReplacementRoom(0)" /> Show other room types
+                                        </label>
                                         <label for="replacement-room">Replacement room</label>
-                                        <select id="replacement-room" @bind="replacementRoomId">
+                                        <select id="replacement-room" @bind:get="replacementRoomId" @bind:set="SelectReplacementRoom">
                                             <option value="0">Choose a room</option>
-                                            @foreach (var room in roomReassignment.Replacements)
+                                            @foreach (var room in eligibleReplacements)
                                             {
                                                 var reason = ReplacementBlockReason(selectedRequest, room);
-                                                <option value="@room.Id" disabled="@(reason is not null)">@(reason is null ? room.UnitCode : $"{room.UnitCode} · {reason}")</option>
+                                                var label = showOtherRoomTypes ? $"{room.Room.UnitCode} ({RoomTypeName(room.Room.AccommodationTypeId)})" : room.Room.UnitCode;
+                                                <option value="@room.Room.Id" disabled="@(reason is not null)">@(reason is null ? label : $"{label} · {reason}")</option>
                                             }
                                         </select>
-                                        @if (!roomReassignment.Replacements.Any(room => ReplacementBlockReason(selectedRequest, room) is null))
+                                        @if (!eligibleReplacements.Any(room => ReplacementBlockReason(selectedRequest, room) is null))
                                         {
                                             <p>No suitable replacement rooms are available for the remaining stay.</p>
+                                        }
+                                        @if (replacementRoomId != 0)
+                                        {
+                                            <label for="room-move-reason">@(ChangingRoomType ? "Reason for changing room type" : "Reason for moving (optional)")</label>
+                                            <textarea id="room-move-reason" rows="2" maxlength="300" @bind="roomMoveReason" @bind:event="oninput"></textarea>
+                                        }
+                                        @if (ChangingRoomType)
+                                        {
+                                            <p>Keep the agreed price for a move arranged by the resort.</p>
+                                            <label class="room-reassignment-hold">
+                                                <input type="checkbox" @bind="guestRequestedRoomChange" @bind:after="ResetRoomMoveCharge" /> Guest requested this change
+                                            </label>
+                                            @if (guestRequestedRoomChange && isOwner)
+                                            {
+                                                <label for="room-move-charge">Agreed additional charge in pesos (optional)</label>
+                                                <input id="room-move-charge" type="number" min="0" max="99999999.99" step="0.01" @bind="roomMoveCharge" @bind:after="() => guestAgreedToRoomMoveCharge = false" />
+                                                @if (roomMoveCharge > 0)
+                                                {
+                                                    <label class="room-reassignment-hold">
+                                                        <input type="checkbox" @bind="guestAgreedToRoomMoveCharge" /> The guest agreed to this additional charge
+                                                    </label>
+                                                }
+                                            }
+                                            else if (guestRequestedRoomChange)
+                                            {
+                                                <p>Ask Admin to record the move if the guest agreed to an additional charge.</p>
+                                            }
                                         }
                                         @if (isCheckedIn)
                                         {
@@ -467,7 +500,7 @@
                                         <p class="error" role="alert">@roomReassignmentError</p>
                                     }
                                     <div class="request-details-actions">
-                                        <button class="primary-button" type="button" disabled="@(replacementRoomId == 0)"
+                                        <button class="primary-button" type="button" disabled="@(replacementRoomId == 0 || ChangingRoomType && string.IsNullOrWhiteSpace(roomMoveReason) || roomMoveCharge > 0 && !guestAgreedToRoomMoveCharge)"
                                                 @onclick="() => SaveRoomReassignmentAsync(selectedRequest)">Confirm reassignment</button>
                                         <button class="secondary-button" type="button" @onclick="ClearRoomReassignment">Cancel</button>
                                     </div>
@@ -477,6 +510,29 @@
                             {
                                 <p class="request-action-note">Check-in opens on @selectedRequest.CheckIn.ToString("MMM d, yyyy").</p>
                             }
+                        }
+                        @if (selectedRequest.RoomMoves.Count > 0)
+                        {
+                            <details class="room-move-history">
+                                <summary>Room move history</summary>
+                                <ul>
+                                    @foreach (var move in selectedRequest.RoomMoves)
+                                    {
+                                        <li>
+                                            <strong>@move.PreviousRoom → @move.ReplacementRoom</strong>
+                                            <small>@FormatManilaTime(move.ChangedAtUtc) · @move.ChangedBy</small>
+                                            @if (!string.IsNullOrWhiteSpace(move.Reason))
+                                            {
+                                                <span>@move.Reason</span>
+                                            }
+                                            @if (move.AdditionalCharge > 0)
+                                            {
+                                                <span>Agreed additional charge: @AccommodationPricingService.FormatAmount(move.AdditionalCharge)</span>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            </details>
                         }
                         @if (!string.IsNullOrWhiteSpace(staffMessage))
                         {
@@ -874,6 +930,15 @@
     private ReservationService.RoomReassignmentOptions? roomReassignment;
     private int vacatedRoomId;
     private int replacementRoomId;
+    private bool showOtherRoomTypes;
+    private string roomMoveReason = "";
+    private bool guestRequestedRoomChange;
+    private decimal? roomMoveCharge;
+    private bool guestAgreedToRoomMoveCharge;
+    private int VacatedRoomType => roomReassignment?.AssignedRooms.Find(room => room.Id == vacatedRoomId)?.AccommodationTypeId ?? 0;
+    private bool ChangingRoomType => replacementRoomId != 0 &&
+        roomReassignment?.Replacements.Find(option => option.Room.Id == replacementRoomId)?.Room.AccommodationTypeId is int typeId &&
+        typeId != VacatedRoomType;
     private bool holdVacatedRoom;
     private bool roomReassignmentBusy;
     private string roomReassignmentError = "";
@@ -1055,6 +1120,7 @@
                 Id = reservation.Id,
                 IsArchived = reservation.IsArchived,
                 AssignedUnitCodes = GetAssignedUnitCodes(reservation),
+                RoomMoves = reservation.RoomMoves.OrderByDescending(move => move.Id).ToList(),
                 CheckedInAtUtc = reservation.CheckedInAtUtc,
                 CheckedOutAtUtc = reservation.CheckedOutAtUtc,
                 CreatedAtUtc = reservation.CreatedAtUtc
@@ -1637,7 +1703,8 @@
         status == "Approved" && reservation.Status != "Approved" && GetAccommodationTypeId(reservation.StayId) is 1 or 2 or 3;
 
     private bool AssignmentAllowsSingleRoom(Reservation reservation) =>
-        roomAssignmentRequestId == reservation.Id && roomAssignmentOptions.Any(option =>
+        roomAssignmentRequestId == reservation.Id && roomAssignmentOptions.Count(option => option.HeldForRequest) <= 1 &&
+        roomAssignmentOptions.Any(option =>
             option.UnavailableReason is null && (option.MaximumGuests ?? reservation.GuestCount) >= reservation.GuestCount);
 
     private static string? RoomSelectionBlockReason(Reservation reservation, ReservationService.RoomAssignmentOption option, bool oneRoomFits) =>
@@ -1782,7 +1849,9 @@
         roomReassignmentRequestId = null;
         roomReassignment = null;
         vacatedRoomId = 0;
-        replacementRoomId = 0;
+        showOtherRoomTypes = false;
+        roomMoveReason = "";
+        SelectReplacementRoom(0);
         holdVacatedRoom = true;
         roomReassignmentError = "";
     }
@@ -1820,14 +1889,30 @@
     private void SelectVacatedRoom(int roomId)
     {
         vacatedRoomId = roomId;
-        replacementRoomId = 0;
+        SelectReplacementRoom(0);
     }
 
-    private string? ReplacementBlockReason(Reservation reservation, ReservationService.RoomAssignmentOption room)
+    private void SelectReplacementRoom(int roomId)
+    {
+        replacementRoomId = roomId;
+        guestRequestedRoomChange = false;
+        ResetRoomMoveCharge();
+    }
+
+    private void ResetRoomMoveCharge()
+    {
+        roomMoveCharge = null;
+        guestAgreedToRoomMoveCharge = false;
+    }
+
+    private static string RoomTypeName(int typeId) =>
+        AccommodationCatalog.Stays.FirstOrDefault(stay => stay.AccommodationTypeId == typeId)?.Name ?? "Guest room";
+
+    private string? ReplacementBlockReason(Reservation reservation, ReservationService.RoomReplacementOption replacement)
     {
         var retainedCapacity = roomReassignment!.AssignedRooms.Where(unit => unit.Id != vacatedRoomId)
             .Sum(unit => unit.MaximumGuests ?? reservation.GuestCount);
-        return room.UnavailableReason ?? (retainedCapacity + (room.MaximumGuests ?? reservation.GuestCount) < reservation.GuestCount
+        return replacement.UnavailableReason ?? (retainedCapacity + (replacement.Room.MaximumGuests ?? reservation.GuestCount) < reservation.GuestCount
             ? "Too small for this group" : null);
     }
 
@@ -1835,19 +1920,21 @@
     {
         if (roomReassignmentBusy || roomReassignmentRequestId != reservation.Id || roomReassignment is null) return;
         var oldRoom = roomReassignment.AssignedRooms.Find(room => room.Id == vacatedRoomId);
-        var newRoom = roomReassignment.Replacements.Find(room => room.Id == replacementRoomId);
-        if (oldRoom is null || newRoom is null || ReplacementBlockReason(reservation, newRoom) is not null) return;
+        var replacement = roomReassignment.Replacements.Find(option => option.Room.Id == replacementRoomId);
+        if (oldRoom is null || replacement is null || ReplacementBlockReason(reservation, replacement) is not null) return;
+        var newRoom = replacement.Room;
 
         roomReassignmentBusy = true;
         roomReassignmentError = "";
         try
         {
             var error = await ReservationService.ReassignRoomAsync(reservation.Id, oldRoom.Id, newRoom.Id,
-                roomReassignment.AssignedRooms.Select(room => room.Id).ToArray(), holdVacatedRoom, currentUser);
+                roomReassignment.AssignedRooms.Select(room => room.Id).ToArray(), holdVacatedRoom,
+                new ReservationService.RoomMoveDetails(roomMoveReason, guestRequestedRoomChange, roomMoveCharge, guestAgreedToRoomMoveCharge),
+                currentUser);
             if (error is not null)
             {
                 roomReassignmentError = error;
-                replacementRoomId = 0;
                 return;
             }
 
@@ -2020,10 +2107,12 @@
     private record ChatMessage(bool FromGuest, string Text);
     private static string GetAssignedUnitCodes(RovensPlaceSystem.Models.Reservation reservation)
     {
-        var codes = reservation.UnitAssignments.Select(item => item.AccommodationUnit.UnitCode);
+        var rooms = reservation.UnitAssignments.Select(item => item.AccommodationUnit);
         if (reservation.AccommodationUnit is not null)
-            codes = codes.Append(reservation.AccommodationUnit.UnitCode);
-        return string.Join(", ", codes.Distinct().OrderBy(code => code, StringComparer.Ordinal));
+            rooms = rooms.Append(reservation.AccommodationUnit);
+        return string.Join(", ", rooms.DistinctBy(room => room.Id).OrderBy(room => room.UnitCode, StringComparer.Ordinal)
+            .Select(room => room.AccommodationTypeId == reservation.AccommodationTypeId
+                ? room.UnitCode : $"{room.UnitCode} ({RoomTypeName(room.AccommodationTypeId)})"));
     }
 
     private class Reservation(string guestName, string contact, int guestCount, string stayId, string stayName, DateOnly checkIn, DateOnly checkOut, string status)
@@ -2042,5 +2131,6 @@
         public DateOnly CheckOut { get; } = checkOut;
         public string Status { get; set; } = status;
         public string AssignedUnitCodes { get; set; } = "";
+        public List<ReservationRoomMove> RoomMoves { get; init; } = [];
     }
 }

@@ -16,6 +16,7 @@ public class Reservation
     public int? AccommodationUnitId { get; set; }
     public AccommodationUnit? AccommodationUnit { get; set; }
     public List<ReservationUnitAssignment> UnitAssignments { get; set; } = [];
+    public List<ReservationRoomMove> RoomMoves { get; set; } = [];
     public string Status { get; set; } = "Pending";
     public DateTime? CheckedInAtUtc { get; set; }
     public DateTime? CheckedOutAtUtc { get; set; }

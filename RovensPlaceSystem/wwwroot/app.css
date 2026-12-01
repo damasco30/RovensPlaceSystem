@@ -274,7 +274,7 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
     padding-bottom: 14px;
     border-bottom: 1px solid #dedbd0;
 }
-.request-tabs button {
+.request-tabs button, .maintenance-toggle, .settings-toggle {
     min-height: 44px;
     padding: 8px 16px;
     border: 1px solid #a3b2a7;
@@ -283,8 +283,10 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
     color: #173d35;
     font-weight: 700;
 }
-.request-tabs button:hover { background: #edf0e9; }
-.request-tabs button[aria-pressed="true"] { border-color: #173d35; background: #173d35; color: white; }
+.request-tabs button:hover, .maintenance-toggle:hover, .settings-toggle:hover { background: #edf0e9; }
+.request-tabs button[aria-pressed="true"],
+.maintenance-toggle[aria-expanded="true"],
+.settings-toggle[aria-expanded="true"] { border-color: #173d35; background: #173d35; color: white; }
 .request-tabs button:disabled, .request-details-actions button:disabled, .request-row button:disabled {
     opacity: .65;
     cursor: wait;
@@ -392,7 +394,8 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .room-move-history ul { display: grid; gap: 10px; padding-left: 20px; }
 .room-move-history li > * { display: block; overflow-wrap: anywhere; }
 .request-action-note { font-size: 14px; }
-.request-tabs button:focus-visible, .request-toolbar :focus-visible, .request-details :focus-visible {
+.request-tabs button:focus-visible, .request-toolbar :focus-visible, .request-details :focus-visible,
+.maintenance-toggle:focus-visible, .settings-toggle:focus-visible {
     outline: 2px solid #8a602d;
     outline-offset: 2px;
 }

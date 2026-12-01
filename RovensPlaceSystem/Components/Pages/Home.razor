@@ -579,7 +579,7 @@
                 </tbody></table></div>
             </details>
 
-            <button class="secondary-button maintenance-toggle" aria-expanded="@showMaintenanceSettings" aria-controls="room-maintenance-settings" @onclick="ToggleMaintenanceSettings">
+            <button class="maintenance-toggle" type="button" aria-expanded="@(showMaintenanceSettings ? "true" : "false")" aria-controls="room-maintenance-settings" @onclick="ToggleMaintenanceSettings">
                 @(showMaintenanceSettings ? "Hide room maintenance settings −" : "Room maintenance settings +")
             </button>
             @if (showMaintenanceSettings)
@@ -619,7 +619,7 @@
 
             @if (isOwner)
             {
-            <button class="secondary-button settings-toggle" aria-expanded="@showAdministrationSettings" aria-controls="administration-account-settings" @onclick="ToggleAdministrationSettings">
+            <button class="settings-toggle" type="button" aria-expanded="@(showAdministrationSettings ? "true" : "false")" aria-controls="administration-account-settings" @onclick="ToggleAdministrationSettings">
                 @(showAdministrationSettings ? "Hide Administration Account Settings −" : "Administration Account Settings +")
             </button>
             @if (showAdministrationSettings)
@@ -640,7 +640,7 @@
                 {
                     <p class="@(accountMessageIsError ? "error" : "notice")" role="status">@accountMessage</p>
                 }
-                <button class="secondary-button settings-toggle" aria-expanded="@showStaffAccountSettings" aria-controls="staff-account-settings" @onclick="ToggleStaffAccountSettings">
+                <button class="settings-toggle" type="button" aria-expanded="@(showStaffAccountSettings ? "true" : "false")" aria-controls="staff-account-settings" @onclick="ToggleStaffAccountSettings">
                     @(showStaffAccountSettings ? "Hide staff account settings −" : "Register a staff account +")
                 </button>
                 @if (showStaffAccountSettings)
@@ -684,7 +684,7 @@
                 }
             </section>
             }
-            <button class="secondary-button settings-toggle" type="button" aria-expanded="@showMonthlyIncome"
+            <button class="settings-toggle" type="button" aria-expanded="@(showMonthlyIncome ? "true" : "false")"
                     aria-controls="monthly-income-sheet" @onclick="() => showMonthlyIncome = !showMonthlyIncome">
                 @(showMonthlyIncome ? "Hide monthly income sheet −" : "Monthly income sheet +")
             </button>
@@ -692,7 +692,7 @@
             {
                 <MonthlyIncomeSheet />
             }
-            <button class="secondary-button settings-toggle" type="button" aria-expanded="@showManagePrices"
+            <button class="settings-toggle" type="button" aria-expanded="@(showManagePrices ? "true" : "false")"
                     aria-controls="manage-prices" @onclick="() => showManagePrices = !showManagePrices">
                 @(showManagePrices ? "Hide manage prices −" : "Manage prices +")
             </button>
@@ -700,7 +700,7 @@
             {
                 <ManagePrices />
             }
-            <button class="secondary-button settings-toggle" type="button" aria-expanded="@showGuestFeedbackInbox"
+            <button class="settings-toggle" type="button" aria-expanded="@(showGuestFeedbackInbox ? "true" : "false")"
                     aria-controls="guest-feedback-inbox" @onclick="() => showGuestFeedbackInbox = !showGuestFeedbackInbox">
                 @(showGuestFeedbackInbox ? "Hide guest feedback −" : "Guest feedback +")
             </button>
@@ -708,7 +708,7 @@
             {
                 <GuestFeedbackInbox />
             }
-            <button class="secondary-button settings-toggle" aria-expanded="@showAssistantKnowledge" aria-controls="assistant-knowledge-settings" @onclick="ToggleAssistantKnowledge">
+            <button class="settings-toggle" type="button" aria-expanded="@(showAssistantKnowledge ? "true" : "false")" aria-controls="assistant-knowledge-settings" @onclick="ToggleAssistantKnowledge">
                 @(showAssistantKnowledge ? "Hide AI information −" : "AI information +")
             </button>
             @if (showAssistantKnowledge)

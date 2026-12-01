@@ -166,7 +166,18 @@
     else if (currentPage == "resort")
     {
         <section class="page-heading"><p class="eyebrow">ROVEN'S PLACE RESORT</p><h1>Resort information</h1><p>Explore accommodations, rates, facilities, and ways to contact the resort. Please confirm current details with staff before your visit.</p></section>
-        <section class="content-section">
+        <section class="content-section resort-information-content">
+            <section class="resort-directions" aria-labelledby="resort-directions-title">
+                <div class="resort-directions-location">
+                    <span class="resort-map-pin" aria-hidden="true"></span>
+                    <div>
+                        <h2 id="resort-directions-title">Find us</h2>
+                        <p>Cabongaoan, Burgos, Pangasinan</p>
+                    </div>
+                </div>
+                <a class="primary-button resort-directions-link" href="@ResortMapUrl" target="_blank" rel="noopener noreferrer"
+                   aria-label="Open in Google Maps (opens in a new tab)">Open in Google Maps <span aria-hidden="true">↗</span></a>
+            </section>
             <div class="contact-card" id="resort-contacts">
                 <h2>Need a confirmed answer?</h2>
                 <p>Call or text the resort: <a href="tel:09279957606">0927 995 7606</a> or <a href="tel:09061078860">0906 107 8860</a>.</p>
@@ -812,7 +823,7 @@
         </section>
         <section class="footer-column">
             <h2>VISIT</h2>
-            <a href="https://www.google.com/maps/search/?api=1&amp;query=Roven%27s+Place+Cabongaoan+Burgos+Pangasinan" target="_blank" rel="noopener noreferrer">Cabongaoan, Burgos, Pangasinan · Map</a>
+            <a href="@ResortMapUrl" target="_blank" rel="noopener noreferrer">Cabongaoan, Burgos, Pangasinan · Map</a>
             <a href="#site-top" @onclick="GoResort">Contact and resort details</a>
         </section>
     </div>
@@ -856,6 +867,7 @@
 }
 
 @code {
+    private const string ResortMapUrl = "https://www.google.com/maps/search/?api=1&query=Roven%27s+Place+Cabongaoan+Burgos+Pangasinan";
     private string currentPage = "home";
     [SupplyParameterFromQuery(Name = "staff")]
     public string? StaffMode { get; set; }

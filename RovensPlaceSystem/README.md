@@ -21,6 +21,7 @@ Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web deve
 ### Public website and reservations
 
 - Guests can browse resort information, accommodation options, and photos, and submit a reservation request without signing in.
+- The **Find us** card near the top of **Resort information** displays the resort address and opens the same Google Maps destination as the footer link.
 - Requests begin as **Pending** and are not confirmed until resort staff approves them.
 - Date-based room availability uses the numbered inventory for Single Fan Kubos, Twin Fan Kubos, and Air-Conditioned Rooms. Capacity checks can recommend multiple units when one unit cannot accommodate the guest group.
 - Only **four Air-Conditioned Rooms are rentable: AC-01 through AC-04**, each for up to 10 guests at ₱5,000 per day. AC-05 and AC-06 are inactive and excluded from room offers, automated assignments, maintenance selection, readiness counts, and AI availability. They remain stored to preserve historical reservation links. The website and AI must not offer the other rooms or speculate about their private use.

@@ -183,6 +183,32 @@ button { cursor: pointer; }
 .rate-card p, .contact-card p { margin: 0 0 10px; color: #68756e; font-size: 14px; }
 .contact-card { margin: 26px 0 38px; }
 .contact-card a { color: #173d35; font-weight: 700; }
+.content-section.resort-information-content { padding-top: 0; }
+.resort-directions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 18px;
+    padding: 16px 18px;
+    border: 1px solid #c8d7ca;
+    border-radius: 6px;
+    background: #e9f1e9;
+}
+.resort-directions-location { display: flex; align-items: center; gap: 12px; }
+.resort-directions h2 { margin: 0 0 2px; font: 400 24px/1.2 Georgia, serif; }
+.resort-directions p { margin: 0; color: #53675e; }
+.resort-map-pin { display: grid; place-items: center; flex: 0 0 36px; height: 36px; border-radius: 50%; background: #173d35; }
+.resort-map-pin::before {
+    content: "";
+    width: 16px;
+    height: 16px;
+    margin-top: -4px;
+    border-radius: 50% 50% 0 50%;
+    background: radial-gradient(circle, #173d35 0 3px, #fffefa 3.5px);
+    transform: rotate(45deg);
+}
+.resort-directions-link { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; text-decoration: none; }
 .prototype-note { margin-top: 18px; color: #758078; font-size: 12px; }
 
 .search-box {
@@ -697,6 +723,7 @@ th { background: #edf0e9; color: #29483e; }
     .footer-main { grid-template-columns: 1fr; gap: 28px; }
     .footer-bottom { margin-top: 28px; }
     .content-section { padding: 38px 0; }
+    .resort-directions-link { width: 100%; }
     .stay-card img, .photo-grid img { height: 210px; }
     .form-card { padding: 18px; }
     .ai-knowledge-section { padding: 18px; }

@@ -141,7 +141,7 @@ public sealed class GuestInquiryService
         using var request = new HttpRequestMessage(
             HttpMethod.Post,
             $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent");
-        request.Headers.Add("x-goog-api-key", apiKey);
+        request.Headers.Add("x-goog-api-key", apiKey.Trim());
         request.Content = JsonContent.Create(new
         {
             systemInstruction = new
@@ -162,30 +162,22 @@ public sealed class GuestInquiryService
                     parts = new[] { new { text = question } }
                 }
             },
-            generationConfig = new
-            {
-                temperature = 0.2,
-                maxOutputTokens = 512,
-                thinkingConfig = new
-                {
-                    thinkingLevel = "minimal"
-                }
-            }
+            generationConfig = new { maxOutputTokens = 512 }
         });
 
         try
         {
             using var response = await _httpClient.SendAsync(request, cancellationToken);
-            if (response.StatusCode == HttpStatusCode.TooManyRequests)
-            {
-                return Localized(question,
-                    "The assistant is receiving too many questions right now. Please try again in a little while or contact the resort.",
-                    "Maraming tanong ang natatanggap ng assistant sa ngayon. Subukan muli mamaya o makipag-ugnayan sa resort.");
-            }
-
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogWarning("Gemini guest inquiry returned HTTP status {StatusCode}.", (int)response.StatusCode);
+                await LogGeminiFailureAsync(response, cancellationToken);
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    return Localized(question,
+                        "The assistant is receiving too many questions right now. Please try again in a little while or contact the resort.",
+                        "Maraming tanong ang natatanggap ng assistant sa ngayon. Subukan muli mamaya o makipag-ugnayan sa resort.");
+                }
+
                 return isTagalog ? TagalogFallbackMessage : FallbackMessage;
             }
 
@@ -227,6 +219,66 @@ public sealed class GuestInquiryService
             _logger.LogWarning(exception, "Gemini guest inquiry returned an unreadable response.");
             return isTagalog ? TagalogFallbackMessage : FallbackMessage;
         }
+    }
+
+    private async Task LogGeminiFailureAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var providerStatus = "UNKNOWN";
+        var reason = "UNKNOWN";
+
+        try
+        {
+            using var json = await JsonDocument.ParseAsync(
+                await response.Content.ReadAsStreamAsync(cancellationToken),
+                cancellationToken: cancellationToken);
+            if (json.RootElement.ValueKind == JsonValueKind.Object &&
+                json.RootElement.TryGetProperty("error", out var error) &&
+                error.ValueKind == JsonValueKind.Object)
+            {
+                providerStatus = ReadGeminiErrorCode(error, "status") ?? providerStatus;
+                if (error.TryGetProperty("details", out var details) && details.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var detail in details.EnumerateArray())
+                    {
+                        if (detail.ValueKind == JsonValueKind.Object &&
+                            detail.TryGetProperty("@type", out var type) &&
+                            type.ValueKind == JsonValueKind.String &&
+                            type.GetString() == "type.googleapis.com/google.rpc.ErrorInfo" &&
+                            ReadGeminiErrorCode(detail, "reason") is { } errorReason)
+                        {
+                            reason = errorReason;
+                            break;
+                        }
+                    }
+                }
+
+                if (reason == "UNKNOWN" &&
+                    error.TryGetProperty("message", out var message) && message.ValueKind == JsonValueKind.String &&
+                    message.GetString() is { } messageText)
+                {
+                    if (messageText.Contains("location is not supported", StringComparison.OrdinalIgnoreCase))
+                        reason = "LOCATION_NOT_SUPPORTED";
+                    else if (messageText.Contains("enable billing", StringComparison.OrdinalIgnoreCase))
+                        reason = "BILLING_REQUIRED";
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // A proxy or service outage may return a plain-text error instead.
+        }
+
+        _logger.LogWarning("Gemini guest inquiry returned HTTP status {StatusCode} ({ProviderStatus}, {ProviderReason}).",
+            (int)response.StatusCode, providerStatus, reason);
+    }
+
+    private static string? ReadGeminiErrorCode(JsonElement element, string property)
+    {
+        // Error messages and metadata can contain request data. Log only structured codes.
+        return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String &&
+            value.GetString() is { Length: <= 64 } code && Regex.IsMatch(code, @"\A[A-Z][A-Z0-9_]*\z")
+            ? code
+            : null;
     }
 
     private async Task<string> AnswerAvailabilityQuestionAsync(

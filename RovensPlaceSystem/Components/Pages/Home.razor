@@ -801,37 +801,40 @@
     }
 </dialog>
 
-<footer class="site-footer">
-    <div class="footer-main">
-        <section class="footer-brand">
-            <a class="footer-name" href="#site-top" @onclick="GoHome">Roven's Place</a>
-            <p>Resort reservations and guest information for Roven's Place in Pangasinan.</p>
-            <p class="footer-note">Reservation requests are reviewed by resort staff and are not confirmed until approved.</p>
-        </section>
-        <nav class="footer-column" aria-label="Explore">
-            <h2>EXPLORE</h2>
-            <a href="#site-top" @onclick="GoHome">Home</a>
-            <a href="#site-top" @onclick="GoResort">Resort information</a>
-            <a href="#site-top" @onclick="GoAvailability">Reservation request</a>
-        </nav>
-        <section class="footer-column">
-            <h2>GUEST HELP</h2>
-            <a href="tel:09279957606">0927 995 7606</a>
-            <a href="tel:09061078860">0906 107 8860</a>
-            <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Facebook page</a>
-            <a href="/?section=guest-ratings#guest-ratings" @onclick="GoGuestRatingsAsync" @onclick:preventDefault="true">Guest ratings and feedback</a>
-        </section>
-        <section class="footer-column">
-            <h2>VISIT</h2>
-            <a href="@ResortMapUrl" target="_blank" rel="noopener noreferrer">Cabongaoan, Burgos, Pangasinan · Map</a>
-            <a href="#site-top" @onclick="GoResort">Contact and resort details</a>
-        </section>
-    </div>
-    <div class="footer-bottom">
-        <span>© @DateTime.Now.Year Roven's Place Resort · Pangasinan</span>
-        <span>General AI replies are generated through Groq and may not always be accurate. Avoid sharing personal or booking details. Confirm information with resort staff.</span>
-    </div>
-</footer>
+@if (currentPage != "staff")
+{
+    <footer class="site-footer">
+        <div class="footer-main">
+            <section class="footer-brand">
+                <a class="footer-name" href="#site-top" @onclick="GoHome">Roven's Place</a>
+                <p>Resort reservations and guest information for Roven's Place in Pangasinan.</p>
+                <p class="footer-note">Reservation requests are reviewed by resort staff and are not confirmed until approved.</p>
+            </section>
+            <nav class="footer-column" aria-label="Explore">
+                <h2>EXPLORE</h2>
+                <a href="#site-top" @onclick="GoHome">Home</a>
+                <a href="#site-top" @onclick="GoResort">Resort information</a>
+                <a href="#site-top" @onclick="GoAvailability">Reservation request</a>
+            </nav>
+            <section class="footer-column">
+                <h2>GUEST HELP</h2>
+                <a href="tel:09279957606">0927 995 7606</a>
+                <a href="tel:09061078860">0906 107 8860</a>
+                <a href="https://www.facebook.com/RovensPlace" target="_blank" rel="noopener noreferrer">Facebook page</a>
+                <a href="/?section=guest-ratings#guest-ratings" @onclick="GoGuestRatingsAsync" @onclick:preventDefault="true">Guest ratings and feedback</a>
+            </section>
+            <section class="footer-column">
+                <h2>VISIT</h2>
+                <a href="@ResortMapUrl" target="_blank" rel="noopener noreferrer">Cabongaoan, Burgos, Pangasinan · Map</a>
+                <a href="#site-top" @onclick="GoResort">Contact and resort details</a>
+            </section>
+        </div>
+        <div class="footer-bottom">
+            <span>© @DateTime.Now.Year Roven's Place Resort · Pangasinan</span>
+            <span>General AI replies are generated through Groq and may not always be accurate. Avoid sharing personal or booking details. Confirm information with resort staff.</span>
+        </div>
+    </footer>
+}
 
 <button class="assistant-button" @onclick="ToggleAssistant" aria-label="@(showAssistant ? "Close AI guest assistant" : "Open AI guest assistant")">
     @if (!showAssistant)

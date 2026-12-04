@@ -4,6 +4,9 @@
 @using System.Security.Claims
 @using Microsoft.AspNetCore.Components.Authorization
 @using System.Globalization
+@using System.Security.Cryptography
+@using System.Text.Json
+@using Microsoft.AspNetCore.DataProtection
 @using RovensPlaceSystem.Models
 @using RovensPlaceSystem.Services
 @inject AuthenticationStateProvider AuthenticationStateProvider
@@ -16,6 +19,7 @@
 @inject ILogger<Home> Logger
 @inject IConfiguration Configuration
 @inject IJSRuntime JS
+@inject IDataProtectionProvider DataProtection
 
 <PageTitle>Roven's Place Resort</PageTitle>
 
@@ -40,6 +44,14 @@
         }
         else
         {
+            @if (isGuestUser)
+            {
+                <button class="nav-signout" type="button" @onclick="SignOut">Guest sign out</button>
+            }
+            else
+            {
+                <button type="button" @onclick="GoGuestSignIn">Guest sign in</button>
+            }
             <button class="@(currentPage == "staff-login" ? "selected" : "")" @onclick="GoStaffLogin">Staff login</button>
         }
     </nav>
@@ -142,6 +154,10 @@
                 <section class="form-card" @ref="reservationForm">
                     <h2 tabindex="-1">Reservation request</h2>
                     <p>Your request will be sent to resort staff for review. It is not a confirmed booking until staff contacts you. No payment is collected on this website.</p>
+                    @if (!isGuestUser)
+                    {
+                        <p>Verify your email before sending your request.</p>
+                    }
                     <form @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                         <label>Full name<input @bind="guestName" required maxlength="80" /></label>
                         <label>Phone or Messenger<input @bind="guestContact" required maxlength="80" /></label>
@@ -151,7 +167,7 @@
                             <p class="notice">This request includes @reservationUnitsNeeded rooms to fit your group.</p>
                         }
                         <div class="button-row">
-                            <button class="primary-button" type="submit" disabled="@isSubmittingReservation">@(isSubmittingReservation ? "Sending…" : "Send reservation request")</button>
+                            <button class="primary-button" type="submit" disabled="@isSubmittingReservation">@(isSubmittingReservation ? "Please wait…" : isGuestUser ? "Send reservation request" : "Continue with email")</button>
                             <button class="secondary-button" type="button" disabled="@isSubmittingReservation" @onclick="CancelReservation">Cancel</button>
                         </div>
                     </form>
@@ -876,9 +892,12 @@
     public string? StaffMode { get; set; }
     [SupplyParameterFromQuery(Name = "section")]
     public string? GuestSection { get; set; }
+    [SupplyParameterFromQuery(Name = "resumeReservation")]
+    public string? ResumeReservation { get; set; }
     private ClaimsPrincipal currentUser = new(new ClaimsIdentity());
     private bool isOwner => currentUser.IsInRole("Owner");
     private bool isStaffUser => isOwner || currentUser.IsInRole("Staff");
+    private bool isGuestUser => GuestEmailAccessService.GetGuestId(currentUser).HasValue;
     private string checkInValue = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string checkOutValue = DateOnly.FromDateTime(DateTime.Today.AddDays(2)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private int guestCount = 2;
@@ -891,12 +910,14 @@
     private bool showReservationForm;
     private bool isSubmittingReservation;
     private bool scrollToReservationForm;
+    private bool restoreReservationForm;
     private bool scrollToGuestRatings;
     private ElementReference reservationForm;
     private ElementReference reservationNotification;
     private ReservationNotice? reservationNotice;
     private bool openReservationNotice;
     private sealed record ReservationNotice(string Title, string Message, bool IsError, string? ReturnFocusSelector);
+    private sealed record ReservationDraft(string StayId, string CheckIn, string CheckOut, int Guests, int Units, string Name, string Contact);
     private IJSObjectReference? reservationNavigation;
     private bool showCapacityNotice;
     private bool canRequestTwoUnits;
@@ -1000,6 +1021,11 @@
         {
             await GoGuestRatingsAsync();
         }
+        else if (ResumeReservation == "1")
+        {
+            await GoAvailability();
+            restoreReservationForm = true;
+        }
         else if (StaffMode == "1")
         {
             if (isStaffUser)
@@ -1051,6 +1077,7 @@
 
     private void GoHome() => currentPage = "home";
     private void SignOut() => Navigation.NavigateTo("/auth/logout", forceLoad: true);
+    private void GoGuestSignIn() => Navigation.NavigateTo("/guest/sign-in", forceLoad: true);
     private async Task GoAvailability()
     {
         currentPage = "availability";
@@ -1463,7 +1490,7 @@
     {
         return DateOnly.TryParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var checkIn)
             && DateOnly.TryParseExact(checkOutValue, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var checkOut)
-            && checkIn >= DateOnly.FromDateTime(DateTime.Today)
+            && checkIn >= DateOnly.FromDateTime(ReservationService.ManilaNow)
             && checkOut > checkIn;
     }
 
@@ -1472,6 +1499,14 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (restoreReservationForm)
+        {
+            restoreReservationForm = false;
+            await RestoreReservationAsync();
+            StateHasChanged();
+            return;
+        }
+
         if (focusRequestDetails)
         {
             focusRequestDetails = false;
@@ -1678,23 +1713,18 @@
         isSubmittingReservation = true;
         try
         {
-            List<string> assignedUnitCodes = [];
-            if (accommodationTypeId is 1 or 2 or 3)
+            if (!isGuestUser)
             {
-                var assignedCodes = await ReservationService.TryAddReservationWithUnitsAsync(databaseReservation, reservationUnitsNeeded);
-                if (assignedCodes is null)
-                {
-                    formMessage = "The room availability changed while you were sending the request. Please choose another room or contact the resort.";
-                    showReservationForm = false;
-                    if (currentPage == "availability")
-                        ShowReservationNotice("Room no longer available", formMessage, isError: true);
-                    return;
-                }
-                assignedUnitCodes = assignedCodes;
+                await StartGuestVerificationAsync();
+                return;
             }
-            else
+
+            var (assignedUnitCodes, error) = await ReservationService.AddGuestReservationAsync(currentUser, databaseReservation, reservationUnitsNeeded);
+            if (error is not null)
             {
-                await ReservationService.AddReservationAsync(databaseReservation);
+                formMessage = error;
+                ShowReservationNotice("Reservation request not sent", error, isError: true);
+                return;
             }
 
             reservations.Add(new Reservation(databaseReservation.GuestName, databaseReservation.ContactNumber, databaseReservation.GuestCount,
@@ -1713,6 +1743,11 @@
             if (currentPage == "availability")
                 ShowReservationNotice("Reservation request submitted", followUp);
         }
+        catch (UnauthorizedAccessException)
+        {
+            formMessage = "Your guest sign-in has expired. Sign in again to send your request.";
+            await StartGuestVerificationAsync();
+        }
         catch (Exception exception)
         {
             Logger.LogError(exception, "Could not confirm the reservation submission");
@@ -1723,6 +1758,55 @@
         finally
         {
             isSubmittingReservation = false;
+        }
+    }
+
+    private ITimeLimitedDataProtector DraftProtector =>
+        DataProtection.CreateProtector("GuestReservationDraft.v1").ToTimeLimitedDataProtector();
+
+    private async Task StartGuestVerificationAsync()
+    {
+        var draft = new ReservationDraft(selectedStayId, checkInValue, checkOutValue, guestCount, reservationUnitsNeeded,
+            guestName, guestContact);
+        var protectedDraft = DraftProtector.Protect(JsonSerializer.Serialize(draft), TimeSpan.FromMinutes(30));
+        try
+        {
+            reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+            await reservationNavigation.InvokeVoidAsync("saveGuestDraft", protectedDraft);
+            Navigation.NavigateTo("/guest/sign-up?resume=1", forceLoad: true);
+        }
+        catch (JSException)
+        {
+            formMessage = "Your browser couldn’t save this form. Sign in first, then open Reservations again.";
+            ShowReservationNotice("Could not save the form", formMessage, isError: true);
+        }
+    }
+
+    private async Task RestoreReservationAsync()
+    {
+        try
+        {
+            reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+            var token = await reservationNavigation.InvokeAsync<string?>("takeGuestDraft");
+            if (token is null) return;
+            var draft = token.Length <= 8192 ? JsonSerializer.Deserialize<ReservationDraft>(DraftProtector.Unprotect(token)) : null;
+            if (draft is null || GetAccommodationTypeId(draft.StayId) == 0)
+                return;
+
+            selectedStayId = draft.StayId;
+            checkInValue = draft.CheckIn;
+            checkOutValue = draft.CheckOut;
+            guestCount = draft.Guests;
+            guestCountSelection = guestCount >= 16 ? "custom" : guestCount.ToString(CultureInfo.InvariantCulture);
+            reservationUnitsNeeded = draft.Units;
+            guestName = draft.Name;
+            guestContact = draft.Contact;
+            showReservationForm = true;
+            scrollToReservationForm = true;
+        }
+        catch (Exception exception) when (exception is CryptographicException or JsonException or JSException)
+        {
+            formMessage = "Your saved reservation form has expired. Choose your stay again.";
         }
     }
 

@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
 using System.Text.Encodings.Web;
 using RovensPlaceSystem.Models;
@@ -62,6 +63,19 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
         options.Events.OnValidatePrincipal = async context =>
         {
+            if (context.Principal?.IsInRole(GuestEmailAccessService.Role) == true)
+            {
+                var guestDatabase = context.HttpContext.RequestServices.GetRequiredService<RovensPlaceDbContext>();
+                if (context.Principal is not { } guest ||
+                    GuestEmailAccessService.GetGuestId(guest) is not Guid guestId ||
+                    !await guestDatabase.GuestAccounts.AnyAsync(account => account.Id == guestId))
+                {
+                    context.RejectPrincipal();
+                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                }
+                return;
+            }
+
             var idValue = context.Principal?.FindFirstValue("AccountId");
             var stamp = context.Principal?.FindFirstValue("SecurityStamp");
             if (!int.TryParse(idValue, out var accountId) || string.IsNullOrWhiteSpace(stamp))
@@ -83,6 +97,23 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 builder.Services.AddAntiforgery();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, cancellationToken) =>
+        await context.HttpContext.Response.WriteAsync("Too many sign-in attempts. Please wait and try again.", cancellationToken);
+    options.AddFixedWindowLimiter("guest-code-send", limiter =>
+    {
+        limiter.PermitLimit = 40;
+        limiter.Window = TimeSpan.FromMinutes(10);
+    });
+    options.AddFixedWindowLimiter("guest-code-verify", limiter =>
+    {
+        limiter.PermitLimit = 120;
+        limiter.Window = TimeSpan.FromMinutes(10);
+    });
+});
+builder.Services.AddHttpClient<GuestEmailAccessService>(client => client.Timeout = TimeSpan.FromSeconds(12));
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpClient<GuestInquiryService>(client =>
 {
@@ -130,6 +161,7 @@ app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages:
 app.UseHttpsRedirection();
 
 app.UseAntiforgery();
+app.UseRateLimiter();
 
 app.MapGet("/auth/login", (HttpContext context, IAntiforgery antiforgery) =>
 {
@@ -196,6 +228,7 @@ app.MapGet("/auth/logout", async (HttpContext context) =>
 });
 
 app.MapStaticAssets();
+app.MapGuestAccess();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

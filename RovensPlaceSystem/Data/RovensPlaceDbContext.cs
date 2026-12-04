@@ -19,11 +19,32 @@ public class RovensPlaceDbContext : DbContext
     public DbSet<ReservationUnitAssignment> ReservationUnitAssignments => Set<ReservationUnitAssignment>();
     public DbSet<AssistantKnowledgeEntry> AssistantKnowledgeEntries => Set<AssistantKnowledgeEntry>();
     public DbSet<ResortAccount> ResortAccounts => Set<ResortAccount>();
+    public DbSet<GuestAccount> GuestAccounts => Set<GuestAccount>();
+    public DbSet<GuestEmailChallenge> GuestEmailChallenges => Set<GuestEmailChallenge>();
     public DbSet<DailyIncomeEntry> DailyIncomeEntries => Set<DailyIncomeEntry>();
     public DbSet<GuestFeedback> GuestFeedbackEntries => Set<GuestFeedback>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<GuestAccount>(entity =>
+        {
+            entity.Property(account => account.Id).ValueGeneratedNever();
+            entity.Property(account => account.Email).HasMaxLength(254);
+            entity.Property(account => account.NormalizedEmail).HasMaxLength(254);
+            entity.Property(account => account.FullName).HasMaxLength(100);
+            entity.HasIndex(account => account.NormalizedEmail).IsUnique();
+        });
+
+        modelBuilder.Entity<GuestEmailChallenge>(entity =>
+        {
+            entity.HasKey(challenge => challenge.NormalizedEmail);
+            entity.Property(challenge => challenge.NormalizedEmail).HasMaxLength(254);
+            entity.Property(challenge => challenge.Email).HasMaxLength(254);
+            entity.Property(challenge => challenge.FullName).HasMaxLength(100);
+            entity.Property(challenge => challenge.ProtectedCode).HasMaxLength(512);
+            entity.HasIndex(challenge => challenge.Id).IsUnique();
+        });
+
         modelBuilder.Entity<GuestFeedback>(entity =>
         {
             entity.ToTable("GuestFeedback", table =>
@@ -124,6 +145,7 @@ public class RovensPlaceDbContext : DbContext
 
         modelBuilder.Entity<Reservation>(entity =>
         {
+            entity.HasIndex(reservation => new { reservation.GuestAccountId, reservation.CreatedAtUtc });
             entity.ToTable("Reservations");
             entity.Property(x => x.GuestName).HasMaxLength(100).IsRequired();
             entity.Property(x => x.ContactNumber).HasMaxLength(40).IsRequired();

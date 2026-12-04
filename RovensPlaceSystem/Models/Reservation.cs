@@ -3,6 +3,7 @@ namespace RovensPlaceSystem.Models;
 public class Reservation
 {
     public int Id { get; set; }
+    public Guid? GuestAccountId { get; set; }
     public string GuestName { get; set; } = "";
     public string ContactNumber { get; set; } = "";
     public string? AlternateContact { get; set; }

@@ -83,6 +83,31 @@ button { cursor: pointer; }
 .password-toggle[aria-pressed="true"] .password-visibility-icon { -webkit-mask-image: url('/images/eye-visible.svg'); mask-image: url('/images/eye-visible.svg'); }
 .login-card .error { padding: 10px 12px; border-left: 3px solid #a53c32; background: #f7e8e4; color: #702b25; }
 
+.guest-auth-header > a:last-child { color: #29483e; text-underline-offset: 3px; }
+.guest-auth-page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    min-height: min(600px, calc(100vh - 82px));
+}
+.guest-auth-photo {
+    background: #31524b url("/images/Beach%20with%20beutiful%20sunset%20background.jpg") 58% center / cover no-repeat;
+}
+.guest-auth-page .guest-auth-panel { width: min(100%, 560px); margin: 0 auto; padding: clamp(24px, 5vw, 58px); }
+.guest-auth-tabs { display: flex; gap: 8px; margin-bottom: 22px; border-bottom: 1px solid #e4e0d6; padding-bottom: 14px; }
+.guest-auth-tabs a { text-decoration: none; }
+.guest-auth-panel h1 { margin: 0 0 10px; font: 400 clamp(30px, 4vw, 47px)/1.12 Georgia, serif; }
+.guest-auth-panel p { color: #576760; overflow-wrap: anywhere; }
+.guest-auth-panel .guest-auth-note { font-size: 14px; }
+.guest-auth-actions { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.guest-auth-actions a { color: #29483e; text-underline-offset: 3px; }
+.guest-auth-actions .text-button { padding-inline: 0; }
+@media (max-width: 680px) {
+    .guest-auth-page { grid-template-columns: minmax(0, 1fr); min-height: auto; }
+    .guest-auth-photo { min-height: 145px; background-position: center 47%; }
+    .guest-auth-header { gap: 12px; }
+    .guest-auth-header > a:last-child { max-width: 115px; font-size: 14px; }
+}
+
 .welcome {
     position: relative;
     min-height: 500px;

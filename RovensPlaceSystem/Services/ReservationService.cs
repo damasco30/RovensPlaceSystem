@@ -28,12 +28,6 @@ namespace RovensPlaceSystem.Services
         public static bool IsCheckoutOverdue(DateOnly checkout) =>
             ManilaNow >= checkout.ToDateTime(new TimeOnly(12, 0));
 
-        public async Task AddReservationAsync(Reservation reservation)
-        {
-            _database.Reservations.Add(reservation);
-            await _database.SaveChangesAsync();
-        }
-
         public async Task<List<AccommodationUnit>> GetBookableUnitsAsync(CancellationToken cancellationToken = default)
         {
             return await _database.AccommodationUnits.AsNoTracking()
@@ -185,35 +179,65 @@ namespace RovensPlaceSystem.Services
                 units.Count(unit => unit.NeedsCleaning), availability.Sum(item => item.AvailableUnits));
         }
 
-        public async Task<List<string>?> TryAddReservationWithUnitsAsync(
+        public async Task<(List<string> UnitCodes, string? Error)> AddGuestReservationAsync(
+            ClaimsPrincipal guest,
             Reservation reservation,
             int unitsNeeded,
             CancellationToken cancellationToken = default)
         {
-            if (unitsNeeded < 1 || reservation.AccommodationTypeId is not (1 or 2 or 3))
-                return null;
+            var guestId = GuestEmailAccessService.GetGuestId(guest);
+            if (guestId is null)
+                throw new UnauthorizedAccessException("Sign in with a verified email to send a request.");
+
+            if (reservation.GuestName.Trim().Length is < 1 or > 80 ||
+                reservation.ContactNumber.Trim().Length is < 1 or > 80 ||
+                reservation.GuestCount < 1 || reservation.CheckInDate < DateOnly.FromDateTime(ManilaNow) ||
+                reservation.CheckOutDate <= reservation.CheckInDate)
+                return ([], "Check your name, contact details, dates, and guest count.");
 
             await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
-            var availableUnits = await GetAvailableUnitsAsync(
-                reservation.AccommodationTypeId,
-                reservation.CheckInDate,
-                reservation.CheckOutDate,
-                cancellationToken: cancellationToken);
-            var assignedUnits = availableUnits.Take(unitsNeeded).ToList();
-            if (assignedUnits.Count != unitsNeeded ||
-                assignedUnits.Sum(unit => unit.MaximumGuests ?? 0) < reservation.GuestCount)
+            if (!await _database.GuestAccounts.AnyAsync(account => account.Id == guestId, cancellationToken))
+                throw new UnauthorizedAccessException("Sign in with a verified email to send a request.");
+
+            if (!await _database.AccommodationTypes.AnyAsync(type => type.Id == reservation.AccommodationTypeId &&
+                type.IsActive, cancellationToken))
+                return ([], "Choose an available accommodation.");
+
+            var requests = _database.Reservations.Where(item => item.GuestAccountId == guestId);
+            if (await requests.AnyAsync(item => !item.IsArchived && (item.Status == "Pending" || item.Status == "Approved") &&
+                item.AccommodationTypeId == reservation.AccommodationTypeId && item.CheckInDate == reservation.CheckInDate &&
+                item.CheckOutDate == reservation.CheckOutDate, cancellationToken))
+                return ([], "You already have a request for this accommodation and these dates.");
+
+            var now = DateTime.UtcNow;
+            if (await requests.CountAsync(item => item.CreatedAtUtc >= now.AddHours(-24), cancellationToken) >= 3)
+                return ([], "This account has reached today’s request limit. Please try again later or contact the resort.");
+
+            List<AccommodationUnit> assignedUnits = [];
+            if (RoomTypeIds.Contains(reservation.AccommodationTypeId))
             {
-                await transaction.RollbackAsync(cancellationToken);
-                return null;
+                if (unitsNeeded is < 1 or > 2)
+                    return ([], "Choose an accommodation and room count before sending your request.");
+
+                var availableUnits = await GetAvailableUnitsAsync(reservation.AccommodationTypeId,
+                    reservation.CheckInDate, reservation.CheckOutDate, cancellationToken: cancellationToken);
+                assignedUnits = availableUnits.Take(unitsNeeded).ToList();
+                if (assignedUnits.Count != unitsNeeded ||
+                    assignedUnits.Sum(unit => unit.MaximumGuests ?? 0) < reservation.GuestCount)
+                    return ([], "The room availability changed. Please choose another room or contact the resort.");
+
+                reservation.AccommodationUnitId = assignedUnits[0].Id;
+                foreach (var unit in assignedUnits)
+                    reservation.UnitAssignments.Add(new ReservationUnitAssignment { AccommodationUnitId = unit.Id });
             }
 
-            reservation.AccommodationUnitId = assignedUnits[0].Id;
-            foreach (var unit in assignedUnits)
-                reservation.UnitAssignments.Add(new ReservationUnitAssignment { AccommodationUnitId = unit.Id });
+            reservation.GuestAccountId = guestId;
+            reservation.CreatedAtUtc = now;
+            reservation.Status = "Pending";
             _database.Reservations.Add(reservation);
             await _database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return assignedUnits.Select(unit => unit.UnitCode).ToList();
+            return (assignedUnits.Select(unit => unit.UnitCode).ToList(), null);
         }
 
         public async Task<List<AccommodationUnit>> GetRoomInventoryAsync(CancellationToken cancellationToken = default) =>

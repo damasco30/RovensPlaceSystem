@@ -30,3 +30,15 @@ export function showNotice(dialog, focusTarget) {
 export function closeDialog(dialog) {
     if (dialog?.open) dialog.close();
 }
+
+const guestDraftKey = "rovensplace.reservation-draft";
+
+export function saveGuestDraft(protectedDraft) {
+    sessionStorage.setItem(guestDraftKey, protectedDraft);
+}
+
+export function takeGuestDraft() {
+    const draft = sessionStorage.getItem(guestDraftKey);
+    sessionStorage.removeItem(guestDraftKey);
+    return draft;
+}

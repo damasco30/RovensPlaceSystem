@@ -69,7 +69,8 @@ public class RovensPlaceDbContext : DbContext
             entity.Property(x => x.NormalizedUsername).HasMaxLength(100).IsRequired();
             entity.Property(x => x.Role).HasMaxLength(20).IsRequired();
             entity.Property(x => x.PasswordHash).HasMaxLength(500).IsRequired();
-            entity.Property(x => x.SecurityStamp).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.SecurityStamp).HasMaxLength(64).IsRequired().IsConcurrencyToken();
+            entity.Property(x => x.RecoveryEmail).HasMaxLength(254);
             entity.HasIndex(x => x.NormalizedUsername).IsUnique();
             entity.HasIndex(x => x.Role);
         });
@@ -146,6 +147,7 @@ public class RovensPlaceDbContext : DbContext
         modelBuilder.Entity<Reservation>(entity =>
         {
             entity.HasIndex(reservation => new { reservation.GuestAccountId, reservation.CreatedAtUtc });
+            entity.HasIndex(reservation => reservation.ApprovalEmailStatus);
             entity.ToTable("Reservations");
             entity.Property(x => x.GuestName).HasMaxLength(100).IsRequired();
             entity.Property(x => x.ContactNumber).HasMaxLength(40).IsRequired();

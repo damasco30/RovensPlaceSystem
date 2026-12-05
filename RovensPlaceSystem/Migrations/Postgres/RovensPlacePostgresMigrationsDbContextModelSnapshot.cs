@@ -684,6 +684,12 @@ namespace RovensPlaceSystem.Migrations.Postgres
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
 
+                    b.Property<DateTime?>("ApprovalEmailStartedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("ApprovalEmailStatus")
+                        .HasColumnType("integer");
+
                     b.Property<DateOnly>("CheckInDate")
                         .HasColumnType("date");
 
@@ -732,6 +738,8 @@ namespace RovensPlaceSystem.Migrations.Postgres
                     b.HasIndex("AccommodationTypeId");
 
                     b.HasIndex("AccommodationUnitId");
+
+                    b.HasIndex("ApprovalEmailStatus");
 
                     b.HasIndex("GuestAccountId", "CreatedAtUtc");
 
@@ -827,12 +835,23 @@ namespace RovensPlaceSystem.Migrations.Postgres
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<DateTime?>("PasswordResetRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RecoveryEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<DateTime?>("RecoveryEmailRequestedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
 
                     b.Property<string>("SecurityStamp")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("character varying(64)");

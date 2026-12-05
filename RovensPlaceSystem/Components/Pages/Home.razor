@@ -16,6 +16,7 @@
 @inject GuestInquiryService GuestInquiryService
 @inject AssistantKnowledgeService AssistantKnowledgeService
 @inject AccountService AccountService
+@inject ApprovalEmailService ApprovalEmails
 @inject AccommodationPricingService PricingService
 @inject ILogger<Home> Logger
 @inject IConfiguration Configuration
@@ -256,13 +257,18 @@
     }
     else if (currentPage == "staff")
     {
-        <section class="page-heading"><p class="eyebrow">@(isOwner ? "OWNER / ADMIN" : "AUTHORIZED STAFF")</p><h1>Reservation desk</h1><p>Review guest requests and update their status. Reservation requests are not confirmed until staff approves them.</p></section>
+        <section class="page-heading">
+            <p class="eyebrow">@(isOwner ? "OWNER / ADMIN" : "AUTHORIZED STAFF")</p>
+            <h1>Reservation desk</h1>
+            <p>Review guest requests and update their status. Reservation requests are not confirmed until staff approves them.</p>
+            <a class="secondary-button" href="/auth/recovery-email" data-enhance-nav="false">Recovery email</a>
+        </section>
         <section class="content-section reservation-desk">
             @{
                 var visibleRequests = GetVisibleRequests();
                 var selectedRequest = visibleRequests.FirstOrDefault(request => request.Id == selectedRequestId);
                 var pendingCount = reservations.Count(request => !request.IsArchived && request.Status == "Pending");
-                var deskBusy = savingReservationId.HasValue || stayActionBusy || isArchivingReservation || loadingRoomAssignment || roomReassignmentBusy;
+                var deskBusy = savingReservationId.HasValue || stayActionBusy || isArchivingReservation || loadingRoomAssignment || roomReassignmentBusy || approvalEmailBusy;
                 var today = DateOnly.FromDateTime(ReservationService.ManilaNow);
             }
             <nav class="request-tabs" aria-label="Reservation lists">
@@ -445,6 +451,18 @@
                                 {
                                     <small class="reservation-status-unsaved">Unsaved change</small>
                                 }
+                            }
+                            @if (selectedRequest.Status == "Approved")
+                            {
+                                var deliveryStatus = selectedRequest.ApprovalEmailStatus;
+                                <div class="request-details-actions">
+                                    <span role="status">@DescribeApprovalEmail(deliveryStatus)</span>
+                                    @if (deliveryStatus is ApprovalEmailStatus.Queued or ApprovalEmailStatus.Sending or ApprovalEmailStatus.Failed)
+                                    {
+                                        <button class="secondary-button" type="button" disabled="@deskBusy"
+                                                @onclick="() => UpdateApprovalEmailAsync(selectedRequest)">@(deliveryStatus == ApprovalEmailStatus.Failed ? "Retry email" : "Check email status")</button>
+                                    }
+                                </div>
                             }
                             <div class="request-details-actions">
                                 @if (selectedRequest.Status == "Approved" && !selectedRequest.CheckedOutAtUtc.HasValue && (isCheckedIn || canCheckIn))
@@ -1213,6 +1231,7 @@
                 RoomMoves = reservation.RoomMoves.OrderByDescending(move => move.Id).ToList(),
                 CheckedInAtUtc = reservation.CheckedInAtUtc,
                 CheckedOutAtUtc = reservation.CheckedOutAtUtc,
+                ApprovalEmailStatus = reservation.ApprovalEmailStatus,
                 CreatedAtUtc = reservation.CreatedAtUtc
             }).ToList();
 
@@ -1332,10 +1351,7 @@
 
     private async Task<bool> EnsureCurrentAccountAsync(string requiredRole)
     {
-        var idValue = currentUser.FindFirstValue("AccountId");
-        if (!int.TryParse(idValue, out var accountId) ||
-            !currentUser.IsInRole(requiredRole) ||
-            !await AccountService.IsActiveAccountAsync(accountId, requiredRole))
+        if (!await AccountService.IsActiveAccountAsync(currentUser, requiredRole))
         {
             Navigation.NavigateTo("/auth/logout", forceLoad: true);
             return false;
@@ -1999,6 +2015,41 @@
         }
     }
 
+    private bool approvalEmailBusy;
+
+    private async Task UpdateApprovalEmailAsync(Reservation reservation)
+    {
+        if (approvalEmailBusy) return;
+        approvalEmailBusy = true;
+        try
+        {
+            if (!await EnsureCurrentAccountAsync(isOwner ? "Owner" : "Staff")) return;
+            if (reservation.ApprovalEmailStatus == ApprovalEmailStatus.Failed)
+                await ApprovalEmails.RetryAsync(currentUser, reservation.Id);
+            reservation.ApprovalEmailStatus = await ApprovalEmails.ReadStatusAsync(reservation.Id);
+        }
+        catch (Exception exception)
+        {
+            Logger.LogError(exception, "Could not refresh the approval email status for request {RequestId}.", reservation.Id);
+            staffMessage = "Email status could not be refreshed. Try again.";
+        }
+        finally
+        {
+            approvalEmailBusy = false;
+        }
+    }
+
+    private static string DescribeApprovalEmail(ApprovalEmailStatus status) => status switch
+    {
+        ApprovalEmailStatus.Queued or ApprovalEmailStatus.Sending => "Approval email pending",
+        ApprovalEmailStatus.Sent => "Approval email sent",
+        ApprovalEmailStatus.Failed => "Approval email failed",
+        ApprovalEmailStatus.Unconfirmed => "Email send unconfirmed. Check Brevo before contacting the guest.",
+        ApprovalEmailStatus.NoGuestEmail => "No verified guest email for this request",
+        ApprovalEmailStatus.Preview => "Preview approval email recorded",
+        _ => "No approval email was queued"
+    };
+
     private static bool IsFinalReservationStatus(string status) =>
         status is "Approved" or "Declined" or "Cancelled" or "Completed";
 
@@ -2288,6 +2339,7 @@
         public DateOnly CheckIn { get; } = checkIn;
         public DateOnly CheckOut { get; } = checkOut;
         public string Status { get; set; } = status;
+        public ApprovalEmailStatus ApprovalEmailStatus { get; set; }
         public string AssignedUnitCodes { get; set; } = "";
         public List<ReservationRoomMove> RoomMoves { get; init; } = [];
     }

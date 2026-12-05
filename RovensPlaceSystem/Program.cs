@@ -106,8 +106,22 @@ builder.Services.AddRateLimiter(options =>
         limiter.PermitLimit = 120;
         limiter.Window = TimeSpan.FromMinutes(10);
     });
+    options.AddFixedWindowLimiter("staff-recovery-send", limiter =>
+    {
+        limiter.PermitLimit = 30;
+        limiter.Window = TimeSpan.FromMinutes(10);
+    });
+    options.AddFixedWindowLimiter("staff-recovery-verify", limiter =>
+    {
+        limiter.PermitLimit = 90;
+        limiter.Window = TimeSpan.FromMinutes(10);
+    });
 });
-builder.Services.AddHttpClient<GuestEmailAccessService>(client => client.Timeout = TimeSpan.FromSeconds(12));
+builder.Services.AddHttpClient<BrevoEmailService>(client => client.Timeout = TimeSpan.FromSeconds(12));
+builder.Services.AddScoped<GuestEmailAccessService>();
+builder.Services.AddScoped<StaffRecoveryService>();
+builder.Services.AddScoped<ApprovalEmailService>();
+builder.Services.AddHostedService<ApprovalEmailWorker>();
 builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddHttpClient<GuestInquiryService>(client =>
 {
@@ -175,14 +189,15 @@ app.MapGet("/auth/login", (HttpContext context, IAntiforgery antiforgery) =>
     var hasError = context.Request.Query.ContainsKey("error");
     var errorMessage = hasError ? "The sign-in details were not recognized." : "";
     var errorMarkup = hasError ? $"<p class=\"error\" role=\"alert\">{HtmlEncoder.Default.Encode(errorMessage)}</p>" : "";
-    var updatedMarkup = context.Request.Query.ContainsKey("updated")
-        ? "<p class=\"notice\" role=\"status\">Admin login updated. Sign in with the new credentials.</p>"
-        : "";
+    var successMessage = context.Request.Query.ContainsKey("reset") ? "Password reset. Sign in with your new password."
+        : context.Request.Query.ContainsKey("recovery") ? "Recovery email verified. Sign in again to open the reservation desk."
+        : context.Request.Query.ContainsKey("updated") ? "Admin login updated. Sign in with the new credentials." : "";
+    var updatedMarkup = successMessage.Length == 0 ? "" : $"<p class=\"notice\" role=\"status\">{successMessage}</p>";
     var html = $$"""
         <!doctype html>
         <html lang="en">
         <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Staff sign-in · Roven's Place</title><link rel="stylesheet" href="/app.css"></head>
-        <body><main class="auth-page"><a class="auth-home" href="/">← Return to Roven's Place</a><section class="form-card login-card"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Sign in</h1><p>Staff accounts are created by the owner/admin.</p>{{updatedMarkup}}{{errorMarkup}}<form method="post" action="/auth/login"><input type="hidden" name="__RequestVerificationToken" value="{{requestToken}}"><label>Username<input name="username" autocomplete="username" required maxlength="100"></label><label>Password<div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button class="password-toggle" type="button" aria-controls="login-password" aria-label="Show password" aria-pressed="false" title="Show password" onclick="toggleLoginPassword()"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label><button class="primary-button" type="submit">Sign in</button></form></section></main><script>function toggleLoginPassword(){const input=document.getElementById('login-password');const button=document.querySelector('.password-toggle');const reveal=input.type==='password';input.type=reveal?'text':'password';button.setAttribute('title',reveal?'Hide password':'Show password');button.setAttribute('aria-label',reveal?'Hide password':'Show password');button.setAttribute('aria-pressed',String(reveal));}</script></body>
+        <body><main class="auth-page"><a class="auth-home" href="/">← Return to Roven's Place</a><section class="form-card login-card"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Sign in</h1><p>Staff accounts are created by the owner/admin.</p>{{updatedMarkup}}{{errorMarkup}}<form method="post" action="/auth/login"><input type="hidden" name="__RequestVerificationToken" value="{{requestToken}}"><label>Username<input name="username" autocomplete="username" required maxlength="100"></label><label>Password<div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button class="password-toggle" type="button" aria-controls="login-password" aria-label="Show password" aria-pressed="false" title="Show password" onclick="toggleLoginPassword()"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label><button class="primary-button" type="submit">Sign in</button></form><p><a href="/auth/forgot-password">Forgot password?</a></p></section></main><script>function toggleLoginPassword(){const input=document.getElementById('login-password');const button=document.querySelector('.password-toggle');const reveal=input.type==='password';input.type=reveal?'text':'password';button.setAttribute('title',reveal?'Hide password':'Show password');button.setAttribute('aria-label',reveal?'Hide password':'Show password');button.setAttribute('aria-pressed',String(reveal));}</script></body>
         </html>
         """;
     return Results.Content(html, "text/html; charset=utf-8");
@@ -234,6 +249,7 @@ app.MapGet("/auth/logout", async (HttpContext context) =>
 
 app.MapStaticAssets();
 app.MapGuestAccess();
+app.MapStaffRecovery();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

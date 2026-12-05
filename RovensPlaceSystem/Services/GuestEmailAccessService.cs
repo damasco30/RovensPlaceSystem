@@ -1,6 +1,5 @@
 using System.Data;
 using System.Globalization;
-using System.Net.Http.Json;
 using System.Net.Mail;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -16,14 +15,12 @@ public sealed class GuestEmailAccessService(
     RovensPlaceDbContext database,
     IDataProtectionProvider protection,
     IConfiguration configuration,
-    HttpClient http,
-    ILogger<GuestEmailAccessService> logger)
+    BrevoEmailService mail)
 {
     internal const string AuthenticationScheme = "GuestEmail";
     public const string Role = "Guest";
     public const string AccountClaim = "GuestAccountId";
     public const string ExpiryClaim = "GuestSessionExpires";
-    public const string SenderName = "Roven's Place Resort Reservations";
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(10);
     private const int MaxAttempts = 5;
     private readonly IDataProtector _codes = protection.CreateProtector("GuestEmailAccess.Code.v1");
@@ -33,12 +30,9 @@ public sealed class GuestEmailAccessService(
         long.TryParse(user.FindFirstValue(ExpiryClaim), out var expires) && expires > DateTimeOffset.UtcNow.ToUnixTimeSeconds() &&
         Guid.TryParse(user.FindFirstValue(AccountClaim), out var id) ? id : null;
 
-    public bool IsDemoAddress(string email) =>
-        configuration.GetValue<bool>("PREVIEW_MODE") && email.EndsWith("@example.com", StringComparison.OrdinalIgnoreCase);
+    public bool IsDemoAddress(string email) => mail.IsPreviewAddress(email);
 
-    public bool EmailConfigured =>
-        !string.IsNullOrWhiteSpace(configuration["BREVO_API_KEY"]) &&
-        TryNormalizeEmail(configuration["GUEST_EMAIL_FROM"], out _);
+    public bool EmailConfigured => mail.IsConfigured;
 
     public static bool TryNormalizeEmail(string? value, out string email)
     {
@@ -152,32 +146,8 @@ public sealed class GuestEmailAccessService(
         catch (CryptographicException) { return null; }
     }
 
-    private async Task<bool> SendEmailAsync(string email, string code, CancellationToken cancellationToken)
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.brevo.com/v3/smtp/email");
-        request.Headers.Add("api-key", configuration["BREVO_API_KEY"]!.Trim());
-        request.Content = JsonContent.Create(new
-        {
-            sender = new { name = SenderName, email = configuration["GUEST_EMAIL_FROM"]!.Trim() },
-            to = new[] { new { email } },
-            subject = "Your Roven's Place Resort sign-in code",
-            textContent = $"Your Roven's Place Resort sign-in code is {code}. It expires in 10 minutes. If you did not request it, you can ignore this email."
-        });
-        try
-        {
-            using var response = await http.SendAsync(request, cancellationToken);
-            if (response.IsSuccessStatusCode)
-                return true;
-            logger.LogWarning("Guest email provider returned HTTP {StatusCode}.", (int)response.StatusCode);
-        }
-        catch (HttpRequestException)
-        {
-            logger.LogWarning("The guest email provider could not be reached.");
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning("The guest email provider timed out.");
-        }
-        return false;
-    }
+    private async Task<bool> SendEmailAsync(string email, string code, CancellationToken cancellationToken) =>
+        await mail.SendAsync(email, "Your Roven's Place Resort sign-in code",
+            $"Your Roven's Place Resort sign-in code is {code}. It expires in 10 minutes. If you did not request it, you can ignore this email.",
+            cancellationToken) == BrevoEmailService.SendResult.Accepted;
 }

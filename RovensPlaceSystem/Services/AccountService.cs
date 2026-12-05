@@ -130,9 +130,11 @@ public sealed class AccountService(
             .Select(account => new ValueTuple<int, string, DateTime>(account.Id, account.Username, account.CreatedAtUtc))
             .ToListAsync(cancellationToken);
 
-    public async Task<bool> IsActiveAccountAsync(int accountId, string requiredRole, CancellationToken cancellationToken = default) =>
+    public async Task<bool> IsActiveAccountAsync(ClaimsPrincipal user, string requiredRole, CancellationToken cancellationToken = default) =>
+        int.TryParse(user.FindFirstValue("AccountId"), out var accountId) &&
+        user.IsInRole(requiredRole) && user.FindFirstValue("SecurityStamp") is { Length: > 0 } stamp &&
         await database.ResortAccounts.AsNoTracking().AnyAsync(
-            account => account.Id == accountId && account.Role == requiredRole && account.IsActive,
+            account => account.Id == accountId && account.Role == requiredRole && account.IsActive && account.SecurityStamp == stamp,
             cancellationToken);
 
     public async Task<(bool Success, string Message)> DeleteStaffAccountAsync(int accountId, CancellationToken cancellationToken = default)

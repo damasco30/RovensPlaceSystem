@@ -665,6 +665,12 @@ namespace RovensPlaceSystem.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("ApprovalEmailStartedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ApprovalEmailStatus")
+                        .HasColumnType("INTEGER");
+
                     b.Property<DateOnly>("CheckInDate")
                         .HasColumnType("TEXT");
 
@@ -713,6 +719,8 @@ namespace RovensPlaceSystem.Migrations
                     b.HasIndex("AccommodationTypeId");
 
                     b.HasIndex("AccommodationUnitId");
+
+                    b.HasIndex("ApprovalEmailStatus");
 
                     b.HasIndex("GuestAccountId", "CreatedAtUtc");
 
@@ -804,12 +812,23 @@ namespace RovensPlaceSystem.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<DateTime?>("PasswordResetRequestedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecoveryEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("RecoveryEmailRequestedAtUtc")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("SecurityStamp")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasMaxLength(64)
                         .HasColumnType("TEXT");

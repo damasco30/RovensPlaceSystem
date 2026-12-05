@@ -523,6 +523,17 @@ namespace RovensPlaceSystem.Services
                 SetAssignedRooms(reservation, chosenUnits.Select(unit => unit.Id).ToHashSet(), chosenUnits[0].Id);
             }
 
+            if (newStatus == "Approved" && reservation.Status != "Approved" &&
+                reservation.ApprovalEmailStatus == ApprovalEmailStatus.NotQueued)
+            {
+                reservation.ApprovalEmailStatus = reservation.GuestAccountId.HasValue
+                    ? ApprovalEmailStatus.Queued : ApprovalEmailStatus.NoGuestEmail;
+            }
+            else if (newStatus != "Approved" && reservation.ApprovalEmailStatus == ApprovalEmailStatus.Queued)
+            {
+                reservation.ApprovalEmailStatus = ApprovalEmailStatus.NotQueued;
+            }
+
             reservation.Status = newStatus;
             await _database.SaveChangesAsync();
             await transaction.CommitAsync();

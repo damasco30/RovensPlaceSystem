@@ -21,7 +21,8 @@ internal static class StaffRecoveryEndpoints
         auth.MapPost("/recovery-email/clear-staff", ClearStaffRecoveryAsync).RequireRateLimiting("staff-recovery-verify");
         auth.MapGet("/forgot-password", (HttpContext context, IAntiforgery antiforgery) => ForgotPage(context, antiforgery));
         auth.MapPost("/forgot-password", RequestResetAsync).RequireRateLimiting("staff-recovery-send");
-        auth.MapGet("/reset-password", (HttpContext context, IAntiforgery antiforgery) => ResetPage(context, antiforgery));
+        auth.MapGet("/reset-password", OpenResetLink);
+        auth.MapPost("/reset-password/check", CheckResetLinkAsync).RequireRateLimiting("staff-recovery-verify");
         auth.MapPost("/reset-password", ResetPasswordAsync).RequireRateLimiting("staff-recovery-verify");
     }
 
@@ -126,6 +127,31 @@ internal static class StaffRecoveryEndpoints
         return Results.Redirect("/auth/login?reset=1");
     }
 
+    private static IResult OpenResetLink(HttpContext context, IAntiforgery antiforgery) =>
+        Page(context, "Reset staff password", $$"""
+            <p>Open the link from your recovery email. If your link is missing or expired, request a new one.</p>
+            <form id="reset-link-check" method="post" action="/auth/reset-password/check">
+                {{AntiforgeryField(context, antiforgery)}}
+                <input type="hidden" name="token" id="recovery-token">
+            </form>
+            {{ReadLinkFragment}}
+            <script>
+              const resetForm = document.getElementById('reset-link-check');
+              if (resetForm.elements.token.value) resetForm.requestSubmit();
+            </script>
+            """, "/auth/forgot-password", "Request a new link");
+
+    private static async Task<IResult> CheckResetLinkAsync(HttpContext context, IAntiforgery antiforgery,
+        StaffRecoveryService recovery)
+    {
+        var form = await ReadFormAsync(context, antiforgery);
+        if (form is null) return Results.BadRequest("Reopen your password reset link and try again.");
+        var token = form["token"].ToString();
+        return await recovery.GetResetAccountAsync(token, context.RequestAborted) is not null
+            ? ResetPage(context, antiforgery, token)
+            : Page(context, "Reset staff password", Status(InvalidLink, true), "/auth/forgot-password", "Request a new link");
+    }
+
     private static IResult RecoveryPage(HttpContext context, IAntiforgery antiforgery, string? email, bool isOwner,
         string? message = null, bool isError = false, string? previewLink = null)
     {
@@ -166,7 +192,7 @@ internal static class StaffRecoveryEndpoints
             </form>
             """);
 
-    private static IResult ResetPage(HttpContext context, IAntiforgery antiforgery, string token = "", string? error = null) =>
+    private static IResult ResetPage(HttpContext context, IAntiforgery antiforgery, string token, string? error = null) =>
         Page(context, "Reset staff password", $$"""
             <p>Choose a new password for your staff or Admin account.</p>{{Status(error, true)}}
             <form method="post" action="/auth/reset-password">
@@ -176,7 +202,6 @@ internal static class StaffRecoveryEndpoints
                 <label>Confirm new password<input name="confirmation" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
                 <button class="primary-button" type="submit">Reset password</button>
             </form>
-            {{ReadLinkFragment}}
             """);
 
     private const string ReadLinkFragment = """

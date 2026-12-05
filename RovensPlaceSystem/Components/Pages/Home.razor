@@ -35,7 +35,10 @@
     </a>
     <nav aria-label="Main navigation">
         <button class="@(currentPage == "home" ? "selected" : "")" @onclick="GoHome">Home</button>
-        <button class="@(currentPage == "availability" ? "selected" : "")" @onclick="GoAvailability">Reservations</button>
+        @if (canOpenReservations)
+        {
+            <button class="@(currentPage == "availability" ? "selected" : "")" @onclick="GoAvailability">Reservations</button>
+        }
         <button class="@(currentPage == "resort" ? "selected" : "")" @onclick="GoResort">Resort information</button>
         @if (isStaffUser)
         {
@@ -65,8 +68,17 @@
             <div class="welcome-text">
                 <p class="eyebrow">ROVEN'S PLACE RESORT · PANGASINAN</p>
                 <h1>Welcome to<br /><em>Roven's Place</em></h1>
-                <p>Explore the resort, browse accommodation options, and send a reservation request to the team.</p>
-                <button class="primary-button" @onclick="GoAvailability">Check availability</button>
+                @if (canOpenReservations)
+                {
+                    <p>Explore the resort, browse accommodation options, and send a reservation request to the team.</p>
+                    <button class="primary-button" @onclick="GoAvailability">Check availability</button>
+                }
+                else
+                {
+                    <p>Explore the resort and browse accommodation options.</p>
+                    <p class="notice reservation-sign-in-notice">Sign in with your email to open Reservations. Choose your dates, number of guests, and accommodation, then send your request for staff review.</p>
+                    <button class="primary-button" @onclick="GoGuestReservationSignIn">Sign in to reserve</button>
+                }
             </div>
         </section>
 
@@ -84,9 +96,14 @@
             <p class="prototype-note">Rates, capacity, and availability can vary. Resort staff will confirm the details for your dates and group.</p>
         </section>
     }
-    else if (currentPage == "availability")
+    else if (currentPage == "availability" && canOpenReservations)
     {
-        <section class="page-heading"><p class="eyebrow">PLAN YOUR STAY</p><h1>Request a stay</h1><p>Choose your preferred dates and group size to browse accommodations. Staff will confirm availability and current rates. Check-in is listed as 2:00 PM and check-out as 12:00 noon; please confirm when booking.</p></section>
+        <section class="page-heading">
+            <p class="eyebrow">PLAN YOUR STAY</p>
+            <h1>Request a stay</h1>
+            <p class="notice">Choose your dates and number of guests, then select <strong>Request this stay</strong> on an accommodation. Complete the form and send your request for staff review.</p>
+            <p>Check-in is listed as 2:00 PM and check-out as 12:00 noon. Please confirm the times and current rates with staff.</p>
+        </section>
         <section class="content-section narrow-section">
             <div class="search-box">
                 <label>Check-in date<input type="date" value="@checkInValue" @onchange="UpdateCheckIn" /></label>
@@ -830,7 +847,10 @@
                 <h2>EXPLORE</h2>
                 <a href="#site-top" @onclick="GoHome">Home</a>
                 <a href="#site-top" @onclick="GoResort">Resort information</a>
-                <a href="#site-top" @onclick="GoAvailability">Reservation request</a>
+                @if (canOpenReservations)
+                {
+                    <a href="#site-top" @onclick="GoAvailability">Reservation request</a>
+                }
             </nav>
             <section class="footer-column">
                 <h2>GUEST HELP</h2>
@@ -898,6 +918,7 @@
     private bool isOwner => currentUser.IsInRole("Owner");
     private bool isStaffUser => isOwner || currentUser.IsInRole("Staff");
     private bool isGuestUser => GuestEmailAccessService.GetGuestId(currentUser).HasValue;
+    private bool canOpenReservations => isGuestUser || isStaffUser;
     private string checkInValue = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string checkOutValue = DateOnly.FromDateTime(DateTime.Today.AddDays(2)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private int guestCount = 2;
@@ -1023,8 +1044,8 @@
         }
         else if (ResumeReservation == "1")
         {
+            restoreReservationForm = isGuestUser;
             await GoAvailability();
-            restoreReservationForm = true;
         }
         else if (StaffMode == "1")
         {
@@ -1078,8 +1099,15 @@
     private void GoHome() => currentPage = "home";
     private void SignOut() => Navigation.NavigateTo("/auth/logout", forceLoad: true);
     private void GoGuestSignIn() => Navigation.NavigateTo("/guest/sign-in", forceLoad: true);
+    private void GoGuestReservationSignIn() => Navigation.NavigateTo("/guest/sign-in?resume=1", forceLoad: true);
     private async Task GoAvailability()
     {
+        if (!canOpenReservations)
+        {
+            GoGuestReservationSignIn();
+            return;
+        }
+
         currentPage = "availability";
         formMessage = "";
         await LoadPublishedRatesAsync();
@@ -1550,7 +1578,7 @@
 
     private async Task StartReservationAsync(string stayId)
     {
-        if (isSubmittingReservation) return;
+        if (!canOpenReservations || isSubmittingReservation) return;
         showReservationForm = false;
         showCapacityNotice = false;
         capacityNoticeMessage = "";
@@ -1589,6 +1617,7 @@
 
     private async Task ContinueWithTwoUnits()
     {
+        if (!canOpenReservations) return;
         var typeId = GetAccommodationTypeId(selectedStayId);
         if (typeId is not (1 or 2 or 3)) return;
         var checkIn = DateOnly.ParseExact(checkInValue, "yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -1773,7 +1802,7 @@
         {
             reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
             await reservationNavigation.InvokeVoidAsync("saveGuestDraft", protectedDraft);
-            Navigation.NavigateTo("/guest/sign-up?resume=1", forceLoad: true);
+            GoGuestReservationSignIn();
         }
         catch (JSException)
         {

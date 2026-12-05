@@ -148,7 +148,9 @@ internal static class GuestAccessEndpoints
         bool signup, bool resume, string email = "", string? fullName = null, string? error = null)
     {
         var title = signup ? "Create your account" : "Sign in to your account";
-        var intro = signup ? "Verify your email so you can request a stay." : "We’ll email you a one-time sign-in code.";
+        var intro = resume
+            ? "Verify your email to open Reservations and request a stay."
+            : signup ? "Verify your email so you can request a stay." : "We’ll email you a one-time sign-in code.";
         var name = signup
             ? $"<label>Full name<input name=\"fullName\" autocomplete=\"name\" maxlength=\"100\" value=\"{Encode(fullName)}\" required></label>"
             : "";
@@ -212,7 +214,7 @@ internal static class GuestAccessEndpoints
               <header class="site-header guest-auth-header">
                 <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">R</span>
                 <span><strong>ROVEN'S PLACE</strong><small>RESORT · PANGASINAN</small></span></a>
-                <a href="{{(resume ? "/?resumeReservation=1" : "/")}}">{{(resume ? "Back to reservation" : "Back to resort site")}}</a>
+                <a href="/">Back to resort site</a>
               </header>
               <main class="guest-auth-page">
                 <div class="guest-auth-photo" role="img" aria-label="Roven's Place Resort viewed from the beach at sunset"></div>

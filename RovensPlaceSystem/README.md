@@ -20,7 +20,7 @@ Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web deve
 
 ### Public website and reservations
 
-- Guests can browse resort information, accommodation options, and photos, and submit a reservation request without signing in.
+- Guests can browse resort information, accommodation options, and photos while signed out. The home page explains how to sign in and request a stay.
 - The **Find us** card near the top of **Resort information** displays the resort address and opens the same Google Maps destination as the footer link.
 - Requests begin as **Pending** and are not confirmed until resort staff approves them.
 - Date-based room availability uses the numbered inventory for Single Fan Kubos, Twin Fan Kubos, and Air-Conditioned Rooms. Capacity checks can recommend multiple units when one unit cannot accommodate the guest group.
@@ -50,7 +50,7 @@ The system does **not** automatically check guests out or mark rooms clean when 
 
 ### Accounts and permissions
 
-- Guests can browse the resort and check availability without an account. Submitting a reservation requires guest sign-in with a verified email. Authorized personnel sign in separately at `/auth/login`.
+- Guest access to Reservations, including date-based availability and submitting a request, requires sign-in with a verified email. The Reservations links appear after sign-in. Authorized personnel sign in separately at `/auth/login`.
 - Guests sign up with a name and email. Sign-up and sign-in each use a six-digit email code. A code expires after ten minutes, can be used once, and allows up to five incorrect guesses. Guests can request at most three codes per email address in a 30-minute window, with one minute between sends.
 - The reservation form is restored after sign-in from a protected draft in the current browser tab. The server connects submitted requests to the signed-in guest, blocks duplicate active requests for the same accommodation and dates, and permits up to three requests per guest account in 24 hours. Existing reservation history can still be read without a guest account link.
 - For real email delivery, set `BREVO_API_KEY` and `GUEST_EMAIL_FROM` to a key and a verified sender address managed by the team. Guests see **Roven's Place Resort Reservations** as the sender. On the isolated preview, use an `example.com` address to try the full flow with the generated code displayed on the verification page. This demo mode sends no external email.
@@ -110,7 +110,7 @@ Publishing these features to `master` applies the additive PostgreSQL migration 
 
 ## Notes for capstone chapters and system screenshots
 
-- Describe public browsing and availability checks, verified guest sign-in for reservation submission, and the separate staff and owner/admin permissions.
+- Describe public resort browsing, verified guest sign-in for the Reservations page, and separate staff and owner/admin permissions.
 - Document the booking workflow separately from the actual guest stay: **Pending → Approved → Checked in → Checked out/Completed → Cleaning needed → Ready**. Checked-in/out timestamps describe the stay; cleaning readiness belongs to the assigned room. Declined and Cancelled are alternative reservation outcomes.
 - Include screenshots of the guest reservation form, saved approval feedback, arrival/departure controls and recorded times, room readiness/cleaning table, maintenance controls, owner account/AI-information controls, and AI availability/readiness replies when describing those functions. Capture actual screens and omit personal details and credentials.
 - SRP is reflected in separate services for reservations/availability (`ReservationService`), personnel accounts (`AccountService`), editable AI information (`AssistantKnowledgeService`), and guest inquiry handling (`GuestInquiryService`). Blazor components provide the UI, while EF Core models and migrations describe storage. `IGuestAvailabilityLookup` gives inquiry handling a read-only interface. Do not claim every SOLID principle or a specific design pattern is fully implemented without checking the relevant code.

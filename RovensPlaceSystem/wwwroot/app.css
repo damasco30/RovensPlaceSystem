@@ -612,10 +612,6 @@ th { background: #edf0e9; color: #29483e; }
 .public-guest-ratings .guest-feedback-ratings { grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)); }
 .public-guest-ratings .guest-feedback-ratings > div { padding: 14px 16px; background: #fffefa; }
 .public-guest-ratings .guest-feedback-ratings strong { font-variant-numeric: tabular-nums; }
-.public-guest-ratings-history { padding: 12px 15px; border-left: 3px solid #b58953; background: #eeebe1; font-size: 14px; }
-.public-guest-ratings-history h3 { margin: 0 0 5px; font: 700 13px/1.4 Arial, Helvetica, sans-serif; }
-.public-guest-ratings-history p { margin: 2px 0; }
-.previous-evaluation-method { color: #53675e; }
 .guest-feedback-actions { max-width: 100%; }
 .guest-feedback-receipt { margin: 6px 0 0; color: #344c43; font-size: 14px; }
 .guest-feedback-dialog {

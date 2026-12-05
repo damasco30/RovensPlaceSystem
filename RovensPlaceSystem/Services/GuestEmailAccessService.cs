@@ -19,6 +19,7 @@ public sealed class GuestEmailAccessService(
     HttpClient http,
     ILogger<GuestEmailAccessService> logger)
 {
+    internal const string AuthenticationScheme = "GuestEmail";
     public const string Role = "Guest";
     public const string AccountClaim = "GuestAccountId";
     public const string ExpiryClaim = "GuestSessionExpires";

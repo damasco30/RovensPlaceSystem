@@ -5,7 +5,6 @@ using System.Text.Encodings.Web;
 using System.Text.Json;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using RovensPlaceSystem.Models;
@@ -36,6 +35,11 @@ internal static class GuestAccessEndpoints
         guest.MapPost("/send-code", SendCodeAsync).RequireRateLimiting("guest-code-send");
         guest.MapPost("/resend", ResendCodeAsync).RequireRateLimiting("guest-code-send");
         guest.MapPost("/verify", VerifyAsync).RequireRateLimiting("guest-code-verify");
+        guest.MapGet("/sign-out", async (HttpContext context) =>
+        {
+            await context.SignOutAsync(GuestEmailAccessService.AuthenticationScheme);
+            return Results.Redirect("/");
+        });
     }
 
     private static async Task<IResult> SendCodeAsync(HttpContext context, IAntiforgery antiforgery,
@@ -137,8 +141,8 @@ internal static class GuestAccessEndpoints
             new Claim(ClaimTypes.Role, GuestEmailAccessService.Role),
             new Claim(GuestEmailAccessService.AccountClaim, account.Id.ToString()),
             new Claim(GuestEmailAccessService.ExpiryClaim, expires.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture))
-        ], CookieAuthenticationDefaults.AuthenticationScheme);
-        await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
+        ], GuestEmailAccessService.AuthenticationScheme);
+        await context.SignInAsync(GuestEmailAccessService.AuthenticationScheme, new ClaimsPrincipal(identity),
             new AuthenticationProperties { IsPersistent = false, AllowRefresh = false, ExpiresUtc = expires });
         context.Response.Cookies.Delete(ChallengeCookie, CookieOptions(context));
         return Results.Redirect(state.Resume ? "/?resumeReservation=1" : "/");

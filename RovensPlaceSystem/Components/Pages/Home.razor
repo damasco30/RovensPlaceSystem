@@ -6,6 +6,7 @@
 @using System.Globalization
 @using System.Security.Cryptography
 @using System.Text.Json
+@using Microsoft.AspNetCore.Authentication.Cookies
 @using Microsoft.AspNetCore.DataProtection
 @using RovensPlaceSystem.Models
 @using RovensPlaceSystem.Services
@@ -40,21 +41,21 @@
             <button class="@(currentPage == "availability" ? "selected" : "")" @onclick="GoAvailability">Reservations</button>
         }
         <button class="@(currentPage == "resort" ? "selected" : "")" @onclick="GoResort">Resort information</button>
-        @if (isStaffUser)
+        @if (isGuestUser)
         {
-            <button class="@(currentPage == "staff" ? "selected" : "")" @onclick="GoStaff">@(isOwner ? "Owner desk" : "Staff desk")</button>
-            <button class="nav-signout" type="button" @onclick="SignOut">Sign out</button>
+            <button class="nav-signout" type="button" @onclick="SignOutGuest">Guest sign out</button>
         }
         else
         {
-            @if (isGuestUser)
-            {
-                <button class="nav-signout" type="button" @onclick="SignOut">Guest sign out</button>
-            }
-            else
-            {
-                <button type="button" @onclick="GoGuestSignIn">Guest sign in</button>
-            }
+            <button type="button" @onclick="GoGuestSignIn">Guest sign in</button>
+        }
+        @if (isStaffUser)
+        {
+            <button class="@(currentPage == "staff" ? "selected" : "")" @onclick="GoStaff">@(isOwner ? "Owner desk" : "Staff desk")</button>
+            <button class="nav-signout" type="button" @onclick="SignOutStaff">@(isOwner ? "Admin sign out" : "Staff sign out")</button>
+        }
+        else
+        {
             <button class="@(currentPage == "staff-login" ? "selected" : "")" @onclick="GoStaffLogin">Staff login</button>
         }
     </nav>
@@ -915,9 +916,10 @@
     [SupplyParameterFromQuery(Name = "resumeReservation")]
     public string? ResumeReservation { get; set; }
     private ClaimsPrincipal currentUser = new(new ClaimsIdentity());
+    private ClaimsPrincipal guestUser = new(new ClaimsIdentity());
     private bool isOwner => currentUser.IsInRole("Owner");
     private bool isStaffUser => isOwner || currentUser.IsInRole("Staff");
-    private bool isGuestUser => GuestEmailAccessService.GetGuestId(currentUser).HasValue;
+    private bool isGuestUser => GuestEmailAccessService.GetGuestId(guestUser).HasValue;
     private bool canOpenReservations => isGuestUser || isStaffUser;
     private string checkInValue = DateOnly.FromDateTime(DateTime.Today.AddDays(1)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     private string checkOutValue = DateOnly.FromDateTime(DateTime.Today.AddDays(2)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -1036,7 +1038,10 @@
     protected override async Task OnParametersSetAsync()
     {
         var authenticationState = await AuthenticationStateProvider.GetAuthenticationStateAsync();
-        currentUser = authenticationState.User;
+        currentUser = new ClaimsPrincipal(authenticationState.User.Identities
+            .Where(identity => identity.AuthenticationType == CookieAuthenticationDefaults.AuthenticationScheme));
+        guestUser = new ClaimsPrincipal(authenticationState.User.Identities
+            .Where(identity => identity.AuthenticationType == GuestEmailAccessService.AuthenticationScheme));
 
         if (GuestSection == "guest-ratings")
         {
@@ -1097,7 +1102,8 @@
     private readonly List<ChatMessage> chatMessages = new() { new(false, "Hello! Ask about the reservation steps or resort details. For confirmed rates and policies, please contact resort staff.") };
 
     private void GoHome() => currentPage = "home";
-    private void SignOut() => Navigation.NavigateTo("/auth/logout", forceLoad: true);
+    private void SignOutStaff() => Navigation.NavigateTo("/auth/logout", forceLoad: true);
+    private void SignOutGuest() => Navigation.NavigateTo("/guest/sign-out", forceLoad: true);
     private void GoGuestSignIn() => Navigation.NavigateTo("/guest/sign-in", forceLoad: true);
     private void GoGuestReservationSignIn() => Navigation.NavigateTo("/guest/sign-in?resume=1", forceLoad: true);
     private async Task GoAvailability()
@@ -1748,7 +1754,7 @@
                 return;
             }
 
-            var (assignedUnitCodes, error) = await ReservationService.AddGuestReservationAsync(currentUser, databaseReservation, reservationUnitsNeeded);
+            var (assignedUnitCodes, error) = await ReservationService.AddGuestReservationAsync(guestUser, databaseReservation, reservationUnitsNeeded);
             if (error is not null)
             {
                 formMessage = error;

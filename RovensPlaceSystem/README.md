@@ -50,7 +50,7 @@ The system does **not** automatically check guests out or mark rooms clean when 
 
 ### Accounts and permissions
 
-- Guest access to Reservations, including date-based availability and submitting a request, requires sign-in with a verified email. The Reservations links appear after sign-in. Authorized personnel sign in separately at `/auth/login`.
+- Guest access to Reservations, including date-based availability and submitting a request, requires sign-in with a verified email. The Reservations links appear after sign-in. Authorized personnel sign in separately at `/auth/login`. A staff or owner session leaves Guest sign in available. Each session has its own sign-out control.
 - Guests sign up with a name and email. Sign-up and sign-in each use a six-digit email code. A code expires after ten minutes, can be used once, and allows up to five incorrect guesses. Guests can request at most three codes per email address in a 30-minute window, with one minute between sends.
 - The reservation form is restored after sign-in from a protected draft in the current browser tab. The server connects submitted requests to the signed-in guest, blocks duplicate active requests for the same accommodation and dates, and permits up to three requests per guest account in 24 hours. Existing reservation history can still be read without a guest account link.
 - For real email delivery, set `BREVO_API_KEY` and `GUEST_EMAIL_FROM` to a key and a verified sender address managed by the team. Guests see **Roven's Place Resort Reservations** as the sender. On the isolated preview, use an `example.com` address to try the full flow with the generated code displayed on the verification page. This demo mode sends no external email.

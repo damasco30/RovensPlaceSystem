@@ -50,32 +50,10 @@ builder.Services.AddScoped<IPasswordHasher<ResortAccount>, PasswordHasher<Resort
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
-        options.Cookie.Name = "RovensPlace.Auth";
-        options.Cookie.HttpOnly = true;
-        // The local preview is opened over HTTP through the machine's LAN IP.
-        // Secure cookies are required in production HTTPS, but browsers won't
-        // send them over that local HTTP address.
-        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-            ? CookieSecurePolicy.SameAsRequest
-            : CookieSecurePolicy.Always;
-        options.Cookie.SameSite = SameSiteMode.Lax;
-        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        ConfigureSessionCookie(options, "RovensPlace.Auth");
         options.SlidingExpiration = true;
         options.Events.OnValidatePrincipal = async context =>
         {
-            if (context.Principal?.IsInRole(GuestEmailAccessService.Role) == true)
-            {
-                var guestDatabase = context.HttpContext.RequestServices.GetRequiredService<RovensPlaceDbContext>();
-                if (context.Principal is not { } guest ||
-                    GuestEmailAccessService.GetGuestId(guest) is not Guid guestId ||
-                    !await guestDatabase.GuestAccounts.AnyAsync(account => account.Id == guestId))
-                {
-                    context.RejectPrincipal();
-                    await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-                }
-                return;
-            }
-
             var idValue = context.Principal?.FindFirstValue("AccountId");
             var stamp = context.Principal?.FindFirstValue("SecurityStamp");
             if (!int.TryParse(idValue, out var accountId) || string.IsNullOrWhiteSpace(stamp))
@@ -92,6 +70,22 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
             {
                 context.RejectPrincipal();
                 await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
+    })
+    .AddCookie(GuestEmailAccessService.AuthenticationScheme, options =>
+    {
+        ConfigureSessionCookie(options, "RovensPlace.GuestAuth");
+        options.SlidingExpiration = false;
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var database = context.HttpContext.RequestServices.GetRequiredService<RovensPlaceDbContext>();
+            if (context.Principal is not { } guest ||
+                GuestEmailAccessService.GetGuestId(guest) is not Guid guestId ||
+                !await database.GuestAccounts.AnyAsync(account => account.Id == guestId, context.HttpContext.RequestAborted))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(GuestEmailAccessService.AuthenticationScheme);
             }
         };
     });
@@ -156,6 +150,17 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 app.UseAuthentication();
+app.Use(async (context, next) =>
+{
+    // Include the separate guest identity in the authentication state used by the Blazor circuit.
+    var guest = await context.AuthenticateAsync(GuestEmailAccessService.AuthenticationScheme);
+    if (guest.Principal is { } principal)
+    {
+        context.User = new ClaimsPrincipal(context.User.Identities.Where(identity => identity.IsAuthenticated)
+            .Concat(principal.Identities));
+    }
+    await next();
+});
 app.UseAuthorization();
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 app.UseHttpsRedirection();
@@ -233,3 +238,14 @@ app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+void ConfigureSessionCookie(CookieAuthenticationOptions options, string name)
+{
+    options.Cookie.Name = name;
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
+        ? CookieSecurePolicy.SameAsRequest
+        : CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.ExpireTimeSpan = TimeSpan.FromHours(8);
+}

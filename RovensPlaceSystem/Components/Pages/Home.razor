@@ -172,7 +172,7 @@
             {
                 <section class="form-card" @ref="reservationForm">
                     <h2 tabindex="-1">Reservation request</h2>
-                    <p>Your request will be sent to resort staff for review. It is not a confirmed booking until staff contacts you. No payment is collected on this website.</p>
+                    <p>Resort staff will review your request. Once approved, we’ll email your request number and booking details. The website collects no payment.</p>
                     @if (!isGuestUser)
                     {
                         <p>Verify your email before sending your request.</p>
@@ -1785,7 +1785,7 @@
                 AssignedUnitCodes = string.Join(", ", assignedUnitCodes),
                 CreatedAtUtc = databaseReservation.CreatedAtUtc
             });
-            const string followUp = "Resort staff will contact you by call or text to let you know whether it has been approved or declined. Your booking is not confirmed until approved.";
+            const string followUp = "Resort staff will review your request. If approved, we’ll email your request number and booking details.";
             formMessage = $"Your reservation request has been submitted successfully. {followUp}";
             guestName = "";
             guestContact = "";
@@ -1991,9 +1991,14 @@
                 switch (newStatus)
                 {
                     case "Approved":
+                        var emailStatus = reservations.FirstOrDefault(item => item.Id == reservation.Id)?.ApprovalEmailStatus;
+                        var approvalMessage = emailStatus == ApprovalEmailStatus.NoGuestEmail
+                            ? "Contact the guest directly because this request has no verified email."
+                            : DescribeApprovalEmail(emailStatus ?? ApprovalEmailStatus.NotQueued);
+                        ShowReservationNotice("Request approved", $"Request #{reservation.Id} was approved. {approvalMessage}");
+                        break;
                     case "Declined":
-                        var decision = newStatus.ToLowerInvariant();
-                        ShowReservationNotice($"Request {decision}", $"Request #{reservation.Id} was {decision}. Call or text the guest to let them know.");
+                        ShowReservationNotice("Request declined", $"Request #{reservation.Id} was declined. Contact the guest to let them know.");
                         break;
                     default:
                         ShowReservationNotice("Reservation status saved", staffMessage);

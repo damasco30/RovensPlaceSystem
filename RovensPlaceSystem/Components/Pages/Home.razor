@@ -38,7 +38,7 @@
     </a>
     <nav aria-label="Main navigation">
         <button class="@(currentPage == "home" ? "selected" : "")" @onclick="GoHome">Home</button>
-        @if (canOpenReservations)
+        @if (isGuestUser)
         {
             <button class="@(currentPage == "availability" ? "selected" : "")" @onclick="GoAvailability">Reservations</button>
         }
@@ -71,7 +71,7 @@
             <div class="welcome-text">
                 <p class="eyebrow">ROVEN'S PLACE RESORT · PANGASINAN</p>
                 <h1>Welcome to<br /><em>Roven's Place</em></h1>
-                @if (canOpenReservations)
+                @if (isGuestUser)
                 {
                     <p>Explore the resort, browse accommodation options, and send a reservation request to the team.</p>
                     <button class="primary-button" @onclick="GoAvailability">Check availability</button>
@@ -99,7 +99,7 @@
             <p class="prototype-note">Rates, capacity, and availability can vary. Resort staff will confirm the details for your dates and group.</p>
         </section>
     }
-    else if (currentPage == "availability" && canOpenReservations)
+    else if (currentPage == "availability" && isGuestUser)
     {
         <div class="content-section guest-reservation">
             <ol class="guest-reservation-steps" aria-label="Reservation progress">
@@ -180,16 +180,12 @@
                             <h2 id="guest-contact-title">Contact details</h2>
                             <label>Full name<input @bind="guestName" @bind:event="oninput" autocomplete="name" required maxlength="80" disabled="@isSubmittingReservation" /></label>
                             <label>Phone number or Messenger<input @bind="guestContact" @bind:event="oninput" required maxlength="80" disabled="@isSubmittingReservation" /></label>
-                            @if (!isGuestUser)
-                            {
-                                <p>Verify your email before sending your request.</p>
-                            }
                             <p>If staff approve the stay, we’ll email your request number and booking details to your verified email address.</p>
                             @if (!string.IsNullOrWhiteSpace(formMessage))
                             {
                                 <p id="reservation-form-message" class="error" role="alert" tabindex="-1">@formMessage</p>
                             }
-                            <button class="primary-button" type="submit" disabled="@isSubmittingReservation">@(isSubmittingReservation ? "Please wait…" : isGuestUser ? "Send reservation request" : "Continue with email")</button>
+                            <button class="primary-button" type="submit" disabled="@isSubmittingReservation">@(isSubmittingReservation ? "Please wait…" : "Send reservation request")</button>
                         </form>
                     </div>
                 </section>
@@ -227,6 +223,14 @@
                 </dialog>
             }
         </div>
+    }
+    else if (currentPage == "availability")
+    {
+        <section class="page-heading">
+            <h1>Sign in to reserve</h1>
+            <p>Verify your guest email to choose a stay and send a reservation request.</p>
+            <button class="primary-button" type="button" @onclick="GoGuestReservationSignIn">Continue to guest sign-in</button>
+        </section>
     }
     else if (currentPage == "resort")
     {
@@ -376,11 +380,11 @@
             <section class="reservation-desk" aria-labelledby="reservation-desk-title">
             <h1 id="reservation-desk-title" tabindex="-1">Reservations</h1>
             @{
-                var visibleRequests = GetVisibleRequests();
-                var selectedRequest = visibleRequests.FirstOrDefault(request => request.Id == selectedRequestId);
-                var pendingCount = reservations.Count(request => !request.IsArchived && request.Status == "Pending");
-                var deskBusy = savingReservationId.HasValue || stayActionBusy || isArchivingReservation || loadingRoomAssignment || roomReassignmentBusy || approvalEmailBusy;
                 var today = DateOnly.FromDateTime(ReservationService.ManilaNow);
+                var visibleRequests = GetVisibleRequests(today);
+                var selectedRequest = visibleRequests.FirstOrDefault(request => request.Id == selectedRequestId);
+                var pendingCount = reservations.Count(request => GetRequestTab(request, today) == RequestTab.NeedsReview);
+                var deskBusy = savingReservationId.HasValue || stayActionBusy || isArchivingReservation || loadingRoomAssignment || roomReassignmentBusy || approvalEmailBusy;
             }
             <nav class="request-tabs" aria-label="Reservation lists">
                 @foreach (var tab in RequestTabs)
@@ -421,17 +425,19 @@
                             @foreach (var request in visibleRequests)
                             {
                                 var isSelected = request.Id == selectedRequestId;
+                                var displayStatus = RequestDisplayStatus(request, today);
+                                var needsReview = GetRequestTab(request, today) == RequestTab.NeedsReview;
                                 <li @key="request.Id" class="request-row @(isSelected ? "request-row-selected" : null)">
                                     <div class="request-row-summary">
                                         <strong>@(string.IsNullOrWhiteSpace(request.GuestName) ? "Guest name unavailable" : request.GuestName)</strong>
                                         <small>@FormatStayDates(request) · @request.GuestCount @(request.GuestCount == 1 ? "guest" : "guests")</small>
                                         <span>@request.StayName · Request #@request.Id</span>
                                     </div>
-                                    <span class="reservation-status-badge status-@request.Status.ToLowerInvariant()">@request.Status</span>
-                                    <button class="@(isSelected || request.Status == "Pending" && !request.IsArchived ? "primary-button" : "secondary-button")"
+                                    <span class="reservation-status-badge status-@displayStatus.ToLowerInvariant()">@displayStatus</span>
+                                    <button class="@(isSelected || needsReview ? "primary-button" : "secondary-button")"
                                             type="button" aria-haspopup="dialog"
                                             disabled="@deskBusy" @onclick="() => OpenRequestDetailsAsync(request)">
-                                        @(request.Status == "Pending" && !request.IsArchived ? "Review request" : "View request")<span class="request-sr-only"> for @request.GuestName, request @request.Id</span>
+                                        @(needsReview ? "Review request" : "View request")<span class="request-sr-only"> for @request.GuestName, request @request.Id</span>
                                     </button>
                                 </li>
                             }
@@ -441,6 +447,8 @@
 
                 @if (selectedRequest is not null)
                 {
+                    var displayStatus = RequestDisplayStatus(selectedRequest, today);
+                    var stayDatesPassed = ReservationService.StayDatesPassed(selectedRequest.CheckOut, today);
                     <dialog class="request-details desk-request-drawer" aria-labelledby="request-details-title" @ref="requestDetailsDialog">
                         <div class="desk-drawer-actions">
                             <button class="secondary-button" type="button" data-dismiss-dialog disabled="@deskBusy"
@@ -451,9 +459,8 @@
                                 <h2 id="request-details-title" tabindex="-1" autofocus>@(string.IsNullOrWhiteSpace(selectedRequest.GuestName) ? "Request details" : selectedRequest.GuestName)</h2>
                                 <small>Request #@selectedRequest.Id</small>
                             </div>
-                            <span class="reservation-status-badge status-@selectedRequest.Status.ToLowerInvariant()"
-                                  aria-label="@($"Saved status: {selectedRequest.Status}")">
-                                <span aria-hidden="true">@ReservationStatusSymbol(selectedRequest.Status)</span> @selectedRequest.Status
+                            <span class="reservation-status-badge status-@displayStatus.ToLowerInvariant()">
+                                <span aria-hidden="true">@ReservationStatusSymbol(displayStatus)</span> @displayStatus
                             </span>
                         </div>
 
@@ -464,7 +471,7 @@
                             <dt>Group size</dt><dd>@selectedRequest.GuestCount</dd>
                             @if (!string.IsNullOrWhiteSpace(selectedRequest.AssignedUnitCodes))
                             {
-                                <dt>@(selectedRequest.Status == "Pending" ? "Held rooms" : "Assigned rooms")</dt><dd>@selectedRequest.AssignedUnitCodes</dd>
+                                <dt>@(displayStatus == "Expired" ? "Previously held rooms" : selectedRequest.Status == "Pending" ? "Held rooms" : "Assigned rooms")</dt><dd>@selectedRequest.AssignedUnitCodes</dd>
                             }
                             @if (selectedRequest.CheckedInAtUtc is DateTime checkedIn)
                             {
@@ -483,6 +490,10 @@
 
                         @if (selectedRequest.IsArchived)
                         {
+                            @if (selectedRequest.Status == "Approved" && !stayDatesPassed)
+                            {
+                                <p class="request-action-note">This booking still holds its assigned rooms. Restore the request to record check-in.</p>
+                            }
                             <button class="secondary-button" type="button" disabled="@deskBusy"
                                     @onclick="() => ArchiveReservation(selectedRequest)">Restore request</button>
                         }
@@ -491,9 +502,13 @@
                             var isCheckedIn = selectedRequest.CheckedInAtUtc.HasValue;
                             var canCheckIn = today >= selectedRequest.CheckIn && today < selectedRequest.CheckOut;
                             var showReassignment = roomReassignmentRequestId == selectedRequest.Id;
+                            @if (displayStatus == "Expired")
+                            {
+                                <p class="request-action-note">The requested stay dates have passed.</p>
+                            }
                             @if (!selectedRequest.CheckedInAtUtc.HasValue && !selectedRequest.CheckedOutAtUtc.HasValue)
                             {
-                                var selectedStatus = SelectedReservationStatus(selectedRequest);
+                                var selectedStatus = SelectedReservationStatus(selectedRequest, today);
                                 var showRoomPicker = NeedsRoomSelection(selectedRequest, selectedStatus);
                                 var draftRooms = draftRoomIds.GetValueOrDefault(selectedRequest.Id);
                                 var oneRoomFits = AssignmentAllowsSingleRoom(selectedRequest);
@@ -503,7 +518,7 @@
                                         <select id="desk-request-status" @key="selectedRequest.Id" value="@selectedStatus"
                                                 disabled="@(deskBusy || showReassignment)" @onchange="e => SelectReservationStatus(selectedRequest, e)">
                                             <option>Pending</option>
-                                            <option>Approved</option>
+                                            <option disabled="@(stayDatesPassed && selectedRequest.Status != "Approved")">Approved</option>
                                             <option>Declined</option>
                                             <option>Cancelled</option>
                                             <option disabled>Completed</option>
@@ -591,7 +606,8 @@
                                         @(showReassignment ? "Hide reassignment" : "Reassign room")
                                     </button>
                                 }
-                                @if (IsFinalReservationStatus(selectedRequest.Status) && !(selectedRequest.CheckedInAtUtc.HasValue && !selectedRequest.CheckedOutAtUtc.HasValue))
+                                @if (ReservationService.CanArchiveRequest(selectedRequest.Status, selectedRequest.CheckOut,
+                                    isCheckedIn, selectedRequest.CheckedOutAtUtc.HasValue, today))
                                 {
                                     <button class="secondary-button" type="button" disabled="@(deskBusy || showReassignment)"
                                             @onclick="() => ArchiveReservation(selectedRequest)">Archive request</button>
@@ -979,7 +995,7 @@
                 <h2>EXPLORE</h2>
                 <a href="#site-top" @onclick="GoHome">Home</a>
                 <a href="#site-top" @onclick="GoResort">Resort information</a>
-                @if (canOpenReservations)
+                @if (isGuestUser)
                 {
                     <a href="#site-top" @onclick="GoAvailability">Reservation request</a>
                 }
@@ -1055,7 +1071,6 @@
     private bool isOwner => currentUser.IsInRole("Owner");
     private bool isStaffUser => isOwner || currentUser.IsInRole("Staff");
     private bool isGuestUser => GuestEmailAccessService.GetGuestId(guestUser).HasValue;
-    private bool canOpenReservations => isGuestUser || isStaffUser;
     private static DateOnly ManilaDate => DateOnly.FromDateTime(ReservationService.ManilaNow);
     private string checkInValue = DateInputValue(ManilaDate.AddDays(1));
     private string checkOutValue = DateInputValue(ManilaDate.AddDays(2));
@@ -1280,7 +1295,7 @@
     private void GoGuestReservationSignIn() => Navigation.NavigateTo("/guest/sign-in?resume=1", forceLoad: true);
     private async Task GoAvailability()
     {
-        if (!canOpenReservations)
+        if (!isGuestUser)
         {
             GoGuestReservationSignIn();
             return;
@@ -1690,9 +1705,8 @@
         ClearRoomReassignment();
     }
 
-    private List<Reservation> GetVisibleRequests()
+    private List<Reservation> GetVisibleRequests(DateOnly today)
     {
-        var today = DateOnly.FromDateTime(ReservationService.ManilaNow);
         var search = requestSearch.Trim();
         var requestNumber = search.TrimStart('#').Trim();
         var matches = reservations.Where(request => GetRequestTab(request, today) == requestTab);
@@ -1716,10 +1730,14 @@
         if (request.IsArchived) return RequestTab.Archived;
         if (request.CheckedOutAtUtc.HasValue) return RequestTab.Past;
         if (request.CheckedInAtUtc.HasValue) return RequestTab.CheckedIn;
-        if (request.Status == "Pending") return RequestTab.NeedsReview;
+        if (request.Status == "Pending" && !ReservationService.StayDatesPassed(request.CheckOut, today))
+            return RequestTab.NeedsReview;
         if (request.Status == "Approved" && request.CheckOut > today) return RequestTab.Upcoming;
         return RequestTab.Past;
     }
+
+    private static string RequestDisplayStatus(Reservation request, DateOnly today) =>
+        request.Status == "Pending" && ReservationService.StayDatesPassed(request.CheckOut, today) ? "Expired" : request.Status;
 
     private void FollowUpdatedRequest(int requestId)
     {
@@ -1842,7 +1860,7 @@
 
     private async Task StartReservationAsync(string stayId)
     {
-        if (!canOpenReservations || GuestSelectionBusy || reservationStep != ReservationStep.Choose) return;
+        if (!isGuestUser || GuestSelectionBusy || reservationStep != ReservationStep.Choose) return;
         formMessage = "";
         if (guestCount < 1) { ShowStayChoiceError("Enter the number of guests."); return; }
         if (!TryGetStayDates(out var checkIn, out var checkOut)) { ShowStayChoiceError("Choose a checkout date after your check-in date."); return; }
@@ -1894,7 +1912,7 @@
 
     private async Task ContinueWithTwoUnits()
     {
-        if (!canOpenReservations || !showCapacityNotice || !canRequestTwoUnits || isCheckingStay) return;
+        if (!isGuestUser || !showCapacityNotice || !canRequestTwoUnits || isCheckingStay) return;
         var typeId = GetAccommodationTypeId(selectedStayId);
         if (typeId is not (1 or 2 or 3)) return;
         if (!TryGetStayDates(out var checkIn, out var checkOut))
@@ -2029,7 +2047,7 @@
 
     private async Task SubmitReservation()
     {
-        if (!canOpenReservations || isSubmittingReservation || reservationStep != ReservationStep.Review) return;
+        if (isSubmittingReservation || reservationStep != ReservationStep.Review) return;
         if (guestCount < 1) { formMessage = "Go back and enter the number of guests."; return; }
         if (!TryGetStayDates(out var checkIn, out var checkOut)) { formMessage = "Go back and choose valid stay dates."; return; }
         if (string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(guestContact))
@@ -2161,8 +2179,10 @@
         formMessage = "";
         reservationSectionToShow = "guest-choose-stay";
     }
-    private string SelectedReservationStatus(Reservation reservation) =>
-        pendingReservationStatuses.TryGetValue(reservation.Id, out var selectedStatus)
+    private string SelectedReservationStatus(Reservation reservation, DateOnly? today = null) =>
+        pendingReservationStatuses.TryGetValue(reservation.Id, out var selectedStatus) &&
+        (selectedStatus != "Approved" || !ReservationService.StayDatesPassed(reservation.CheckOut,
+            today ?? DateOnly.FromDateTime(ReservationService.ManilaNow)))
             ? selectedStatus
             : reservation.Status;
 
@@ -2347,9 +2367,6 @@
         ApprovalEmailStatus.Preview => "Preview approval email recorded",
         _ => "No approval email was queued"
     };
-
-    private static bool IsFinalReservationStatus(string status) =>
-        status is "Approved" or "Declined" or "Cancelled" or "Completed";
 
     private void ClearRoomReassignment()
     {
@@ -2579,7 +2596,7 @@
             {
                 reservationStatusError = true;
                 staffMessage = archive
-                    ? "Only finalized requests can be archived. Complete, approve, decline, or cancel the request first."
+                    ? "Active stays and pending requests with future dates stay on the desk. Archive the request after the stay ends, or once it is declined or cancelled."
                     : "Could not restore that request. Reopen the staff desk and try again.";
                 return;
             }

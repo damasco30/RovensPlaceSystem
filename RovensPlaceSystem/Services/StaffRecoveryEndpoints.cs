@@ -105,8 +105,18 @@ internal static class StaffRecoveryEndpoints
     private static IResult InvalidVerificationPage(HttpContext context) =>
         Page(context, "Confirm recovery email", Status(InvalidLink, true), "/auth/recovery-email", "Request a new verification link");
 
+    internal static async Task<IResult> ThrottledSignInAsync(HttpContext context, IAntiforgery antiforgery,
+        StaffRecoveryService recovery, string token)
+    {
+        if (token.Length > 0 && await recovery.GetVerificationAccountAsync(token, context.RequestAborted) is null)
+            return InvalidVerificationPage(context);
+
+        return SignInPage(context, antiforgery, token.Length > 0 ? token : null,
+            "Too many sign-in attempts for this username. Wait a few minutes and try again.", StatusCodes.Status429TooManyRequests);
+    }
+
     internal static IResult SignInPage(HttpContext context, IAntiforgery antiforgery,
-        string? verificationToken = null, string? error = null)
+        string? verificationToken = null, string? error = null, int statusCode = StatusCodes.Status200OK)
     {
         var verifying = verificationToken is not null;
         var description = verifying
@@ -144,7 +154,7 @@ internal static class StaffRecoveryEndpoints
                 button.setAttribute('aria-pressed', String(reveal));
               }
             </script>
-            """, "/", "Return to Roven's Place");
+            """, "/", "Return to Roven's Place", statusCode);
     }
 
     private static async Task<IResult> ClearStaffRecoveryAsync(HttpContext context, IAntiforgery antiforgery,
@@ -282,7 +292,7 @@ internal static class StaffRecoveryEndpoints
             """);
 
     private static IResult Page(HttpContext context, string title, string fields,
-        string back = "/auth/login", string backLabel = "Back to staff sign-in")
+        string back = "/auth/login", string backLabel = "Back to staff sign-in", int statusCode = StatusCodes.Status200OK)
     {
         context.Response.Headers.CacheControl = "no-store";
         context.Response.Headers["Referrer-Policy"] = "no-referrer";
@@ -293,7 +303,7 @@ internal static class StaffRecoveryEndpoints
             <body><main class="auth-page"><a class="auth-home" href="{{Encode(back)}}">← {{Encode(backLabel)}}</a>
             <section class="form-card login-card"><p class="eyebrow">RESORT PERSONNEL</p><h1>{{Encode(title)}}</h1>
             {{fields}}</section></main></body></html>
-            """, "text/html; charset=utf-8");
+            """, "text/html; charset=utf-8", statusCode: statusCode);
     }
 
     private static string Encode(string value) => HtmlEncoder.Default.Encode(value);

@@ -1,7 +1,6 @@
 @using RovensPlaceSystem.Models
 @using RovensPlaceSystem.Services
 @implements IAsyncDisposable
-@inject GuestFeedbackService FeedbackService
 @inject IJSRuntime JS
 @inject ILogger<GuestFeedbackForm> Logger
 
@@ -49,7 +48,7 @@
         </fieldset>
         <label for="guest-feedback-comment">Private comment or suggestion <small>(optional)</small></label>
         <textarea id="guest-feedback-comment" rows="3" maxlength="@GuestFeedbackService.CommentLimit"
-                  @bind="comment" disabled="@sending"></textarea>
+                  @bind="comment" @bind:event="oninput" disabled="@sending"></textarea>
         @if (!string.IsNullOrWhiteSpace(error))
         {
             <p class="error" role="alert">@error</p>
@@ -104,15 +103,20 @@
         error = "";
         try
         {
-            await FeedbackService.SubmitAsync(topic, rating, comment, visitedResort);
+            navigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+            error = await navigation.InvokeAsync<string?>("submitGuestFeedback", new
+            {
+                Topic = (int)topic,
+                Rating = rating,
+                Comment = comment,
+                VisitedResort = visitedResort
+            }) ?? "";
+            if (error.Length > 0) return;
+
             receipt = $"Thank you. Your {topic.ToString().ToLowerInvariant()} feedback was sent.";
             rating = 0;
             comment = "";
             visitedResort = false;
-        }
-        catch (ArgumentException exception)
-        {
-            error = exception.Message;
         }
         catch (Exception exception)
         {

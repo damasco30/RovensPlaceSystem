@@ -480,6 +480,9 @@ namespace RovensPlaceSystem.Services
             if (expectedStatus is not null && reservation.Status != expectedStatus)
                 return false;
 
+            if (newStatus == "Approved" && StayDatesPassed(reservation.CheckOutDate, DateOnly.FromDateTime(ManilaNow)))
+                return false;
+
             // A physical stay must go through checkout, not a dropdown status change.
             if (reservation.CheckedInAtUtc.HasValue && !reservation.CheckedOutAtUtc.HasValue && newStatus != reservation.Status)
                 return false;
@@ -540,25 +543,34 @@ namespace RovensPlaceSystem.Services
             return true;
         }
 
+        internal static bool StayDatesPassed(DateOnly checkout, DateOnly today) => checkout <= today;
+
+        internal static bool CanArchiveRequest(string status, DateOnly checkout, bool isCheckedIn, bool isCheckedOut, DateOnly today) =>
+            (!isCheckedIn || isCheckedOut) &&
+            (status is "Declined" or "Cancelled" or "Completed" ||
+             (status is "Approved" or "Pending") && StayDatesPassed(checkout, today));
+
         public async Task<bool> SetReservationArchivedAsync(int reservationId, bool isArchived)
         {
-            _database.ChangeTracker.Clear();
-            var reservation = await _database.Reservations.FindAsync(reservationId);
+            var reservation = await _database.Reservations.AsNoTracking()
+                .SingleOrDefaultAsync(item => item.Id == reservationId);
 
             if (reservation is null)
             {
                 return false;
             }
 
-            if (isArchived && ((reservation.CheckedInAtUtc.HasValue && !reservation.CheckedOutAtUtc.HasValue) ||
-                reservation.Status is not ("Approved" or "Declined" or "Cancelled" or "Completed")))
+            if (isArchived && !CanArchiveRequest(reservation.Status, reservation.CheckOutDate,
+                reservation.CheckedInAtUtc.HasValue, reservation.CheckedOutAtUtc.HasValue, DateOnly.FromDateTime(ManilaNow)))
             {
                 return false;
             }
 
-            reservation.IsArchived = isArchived;
-            await _database.SaveChangesAsync();
-            return true;
+            return await _database.Reservations.Where(item => item.Id == reservationId &&
+                item.IsArchived == reservation.IsArchived && item.Status == reservation.Status &&
+                item.CheckedInAtUtc == reservation.CheckedInAtUtc && item.CheckedOutAtUtc == reservation.CheckedOutAtUtc &&
+                item.CheckOutDate == reservation.CheckOutDate)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.IsArchived, isArchived)) == 1;
         }
 
         private static HashSet<int> AssignedUnitIds(Reservation reservation)

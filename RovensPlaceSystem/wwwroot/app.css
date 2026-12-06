@@ -605,7 +605,7 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .reservation-status-badge.status-pending { background: #fff3cf; color: #79520a; border-color: #d8b65e; }
 .reservation-status-badge.status-approved { background: #e3f3e7; color: #205b35; border-color: #82b792; }
 .reservation-status-badge.status-declined { background: #fde9e7; color: #922e2b; border-color: #d59a94; }
-.reservation-status-badge.status-cancelled { background: #edf0f2; color: #48535d; border-color: #aeb7bf; }
+.reservation-status-badge.status-cancelled, .reservation-status-badge.status-expired { background: #edf0f2; color: #48535d; border-color: #aeb7bf; }
 .reservation-status-badge.status-completed { background: #e5effb; color: #245b8b; border-color: #8eafd0; }
 .reservation-status-unsaved { color: #79520a; font-weight: 600; }
 .preview-banner { padding: 12px 20px; background: #fff3cf; color: #674409; border-bottom: 1px solid #d8b65e; text-align: center; font-weight: 600; }

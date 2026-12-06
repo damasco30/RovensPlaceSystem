@@ -5,14 +5,15 @@ using RovensPlaceSystem.Models;
 
 namespace RovensPlaceSystem.Services;
 
-public sealed class GuestFeedbackService(IServiceScopeFactory scopeFactory, AuthenticationStateProvider authentication)
+public sealed class GuestFeedbackService(IServiceScopeFactory scopeFactory, AuthenticationStateProvider authentication, RequestLimits limits)
 {
     public const int CommentLimit = 500;
     public const int PageSize = 20;
 
     public sealed record RatingSummary(GuestFeedbackTopic Topic, int Count, double Average);
 
-    public async Task SubmitAsync(GuestFeedbackTopic topic, int rating, string? comment, bool visitedResort)
+    internal async Task<bool> SubmitAsync(GuestFeedbackTopic topic, int rating, string? comment, bool visitedResort,
+        string visitor, CancellationToken cancellationToken)
     {
         if (!Enum.IsDefined(topic))
             throw new ArgumentException("Choose Website experience or Resort experience.");
@@ -23,6 +24,8 @@ public sealed class GuestFeedbackService(IServiceScopeFactory scopeFactory, Auth
         var text = comment?.Trim() ?? "";
         if (text.Length > CommentLimit)
             throw new ArgumentException($"Keep your comment to {CommentLimit} characters or fewer.");
+        if (!limits.AllowFeedback(visitor, topic))
+            return false;
 
         await using var scope = scopeFactory.CreateAsyncScope();
         var database = scope.ServiceProvider.GetRequiredService<RovensPlaceDbContext>();
@@ -33,7 +36,8 @@ public sealed class GuestFeedbackService(IServiceScopeFactory scopeFactory, Auth
             Comment = text,
             SubmittedAtUtc = DateTime.UtcNow
         });
-        await database.SaveChangesAsync();
+        await database.SaveChangesAsync(cancellationToken);
+        return true;
     }
 
     public async Task<Dictionary<GuestFeedbackTopic, RatingSummary>> ReadPublicRatingsAsync()

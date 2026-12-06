@@ -32,12 +32,13 @@ Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web deve
 - **Resort information** opens with a beach photo and shortcuts to directions, accommodations, photos, and guest ratings. The **Find us** card groups the address, contact links, and Google Maps directions. Stay cards use the published rates, and the full gallery is under **More resort and room photos**.
 - Resort information photos open in a viewer that fills most of the screen, with **+ / −** zoom controls in 50% steps, **Fit**, and **Close ×**. There is no application-imposed upper zoom limit; zoom-out stops at the fitted size (100%). Clicking the enlarged photo toggles between fitted and 200%; zoomed images can be inspected with scrolling or dragging horizontally and vertically using a mouse or a finger. Panning applies in directions where the zoomed image extends beyond the viewing area. Resizing responds to the outer viewing area rather than scrollbar changes to avoid shaking during zoom. Escape and a click outside the viewer also close it. Password fields provide Show/Hide controls on sign-in and account-management forms.
 - Tent camping and open cottages are not part of the numbered room inventory used for automated room assignments.
-- Staff can review requests, confirm a selected status, and archive or restore finalized requests. Reservation history is not permanently deleted from the reservation desk.
+- Staff can review requests, confirm a selected status, and archive or restore past and closed requests. Approved stays remain on the active desk through their booked dates, and checked-in stays remain there until checkout. A previously archived upcoming booking still holds its rooms and can be restored for check-in.
 
 ### Admin and Staff desks
 
 - Both desks open to **Reservations**. The sidebar gives direct access to **Room readiness** and **Maintenance** and highlights the current section. On narrow screens, navigation sits above the selected section.
 - Reservation rows display the request number and saved status. **Review request** and **View request** open a details panel. Use **Close details** or Escape to return to the same list.
+- A pending request whose checkout date has arrived in Manila time appears as **Expired** in **Past requests**. Staff can archive it, and the server blocks approval and its associated approval email. The original request and dates stay in the history.
 - The Admin desk also has **Accounts & recovery**, **Manage prices**, **Monthly income**, **Guest feedback**, and **AI information**. In Accounts & recovery, the owner can see whether staff accounts have a verified recovery email. Verified addresses are masked in the desk.
 
 ### Guest arrival, departure, and room readiness
@@ -57,17 +58,18 @@ The system does **not** automatically check guests out or mark rooms clean when 
 
 ### Accounts and permissions
 
-- Guest access to Reservations, including date-based availability and submitting a request, requires sign-in with a verified email. The Reservations links appear after sign-in. Authorized personnel sign in separately at `/auth/login`. A staff or owner session leaves Guest sign in available. Each session has its own sign-out control.
+- The guest **Reservations** tab requires a verified guest email session for availability checks and submissions. Staff and Admin use their separate desk login at `/auth/login`. The guest and staff sessions can coexist and each has its own sign-out control.
 - Guests sign up with a name and email. Sign-up and sign-in each use a six-digit email code. A code expires after ten minutes, can be used once, and allows up to five incorrect guesses. Guests can request at most three codes per email address in a 30-minute window, with one minute between sends.
 - The reservation form is restored after sign-in from a protected draft in the current browser tab. The server connects submitted requests to the signed-in guest, blocks duplicate active requests for the same accommodation and dates, and permits up to three requests per guest account in 24 hours. Existing reservation history can still be read without a guest account link.
 - For real email delivery, set `BREVO_API_KEY` and `GUEST_EMAIL_FROM` to a key and a verified sender address managed by the team. Guests see **Roven's Place Resort Reservations** as the sender. On the isolated preview, use an `example.com` address to try the full flow with the generated code displayed on the verification page. This demo mode sends no external email.
 - A guest with a verified email receives an approval email when Staff or Admin approves their request. It includes the request number, accommodation type, guest count, stay dates, and resort contact numbers. The desk shows the email status separately from the reservation status. Staff can retry a rejected send. If delivery could not be confirmed, check Brevo before contacting the guest to avoid a duplicate message. Preview requests from `example.com` record a simulated approval email.
 - Staff can open **My recovery email** from the sidebar. Admin can choose **Accounts & recovery**, then **Manage recovery emails**. Requesting a verification link requires the current password. If the browser is signed out or using another account, the link opens **Sign in and verify email** for the account that requested it. If already signed in to the matching account, select **Verify recovery email** and sign in again. Admin can check the result with **Refresh statuses** in the staff list.
 - **Forgot password?** asks for the username and verified recovery address. Recovery links expire after 15 minutes. Resetting a password ends that account’s existing sessions. The owner can clear an old staff recovery address so the staff member can verify a replacement. In preview, use an `example.com` address and request the demo reset link while still signed in to that same test account.
+- Staff and Admin password sign-in allows eight attempts per username in a five-minute window, including sign-in from a recovery verification link. A separate service-wide limit also applies. The counters are in memory and start fresh after a service restart.
 - A new database receives an initial owner account with username `admin` and password `12345`. Change this default before sharing the site publicly; passwords are stored as hashes.
 - The owner/admin can change the owner sign-in, create and remove staff accounts, edit AI information, manage room maintenance, and review reservation requests.
 - Staff can review and update reservation requests, record guest check-in and checkout, mark cleaned rooms ready, and manage room maintenance. Staff cannot manage accounts or edit AI information.
-- The administration settings, staff-registration controls, AI information, room maintenance, and room readiness sections use collapsible controls to keep the desk manageable. Owner-only controls remain restricted on the server.
+- Desk tools are available from the sidebar, and owner-only records and actions are restricted on the server.
 
 ### Public ratings and private feedback
 
@@ -75,7 +77,7 @@ This is a panel-requested refinement within the project's existing prototyping a
 
 **Give feedback** accepts one category per submission without a guest account. Website visitors can rate the website independently. Resort feedback is optional and requires the visitor to confirm they have visited. Visit confirmation is self-reported. Comments or suggestions are optional and private. The form explains visibility before submission, keeps the draft if validation fails, and displays a success or error pop-up.
 
-**Owner desk → Guest feedback** shows individual responses after the server verifies an active owner account and its session security stamp. Staff and public visitors receive only the public aggregates. The feedback form prevents a duplicate click while a submission is being saved. It does not verify visits or prevent a visitor from deliberately submitting again, and it has no dedicated feedback CAPTCHA or rate limiter.
+**Owner desk → Guest feedback** shows individual responses after the server verifies an active owner account and its session security stamp. Staff and public visitors receive only the public aggregates. The server allows one valid feedback submission attempt per category in 15 minutes for a verified guest account or an anonymous browser session. Anonymous visitors use a protected, first-party session cookie. The feedback endpoint also has a service-wide limit. These limits restart with the service, and an anonymous visitor can start a new browser session. Resort visits are self-reported.
 
 The refinement uses the existing `GuestFeedback` table and requires no schema change for PostgreSQL or SQLite. Existing submissions remain in their categories.
 

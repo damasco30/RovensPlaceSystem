@@ -60,3 +60,24 @@ export function takeGuestDraft() {
     sessionStorage.removeItem(guestDraftKey);
     return draft;
 }
+
+export async function submitGuestFeedback(submission) {
+    const tokenResponse = await fetch("/guest/feedback/token", { cache: "no-store" });
+    if (tokenResponse.status === 429) return "Too many feedback submissions right now. Please try again shortly.";
+    if (!tokenResponse.ok) throw new Error("Could not prepare the feedback form.");
+    const { header, token } = await tokenResponse.json();
+    if (!header || !token) throw new Error("Missing feedback form token.");
+
+    const response = await fetch("/guest/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", [header]: token },
+        body: JSON.stringify(submission)
+    });
+    if (response.ok) return null;
+    if (response.headers.get("Content-Type")?.includes("application/json")) {
+        const result = await response.json();
+        if (result.error) return result.error;
+    }
+    if (response.status === 429) return "Too many feedback submissions right now. Please try again shortly.";
+    throw new Error("Could not save feedback.");
+}

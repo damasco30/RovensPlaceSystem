@@ -45,6 +45,7 @@ builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<DailyIncomeService>();
 builder.Services.AddScoped<AccommodationPricingService>();
 builder.Services.AddScoped<GuestFeedbackService>();
+builder.Services.AddSingleton<RequestLimits>();
 builder.Services.AddScoped<IPasswordHasher<ResortAccount>, PasswordHasher<ResortAccount>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
@@ -94,7 +95,17 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.OnRejected = async (context, cancellationToken) =>
-        await context.HttpContext.Response.WriteAsync("Too many sign-in attempts. Please wait and try again.", cancellationToken);
+        await context.HttpContext.Response.WriteAsync("Too many requests. Please wait and try again.", cancellationToken);
+    options.AddFixedWindowLimiter("staff-sign-in", limiter =>
+    {
+        limiter.PermitLimit = 120;
+        limiter.Window = TimeSpan.FromMinutes(1);
+    });
+    options.AddFixedWindowLimiter("guest-feedback", limiter =>
+    {
+        limiter.PermitLimit = 240;
+        limiter.Window = TimeSpan.FromMinutes(5);
+    });
     options.AddFixedWindowLimiter("guest-code-send", limiter =>
     {
         limiter.PermitLimit = 40;
@@ -185,7 +196,7 @@ app.MapGet("/auth/login", (HttpContext context, IAntiforgery antiforgery) =>
     StaffRecoveryEndpoints.SignInPage(context, antiforgery));
 
 app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery, AccountService accountService,
-    StaffRecoveryService recovery) =>
+    StaffRecoveryService recovery, RequestLimits limits) =>
 {
     try
     {
@@ -201,7 +212,10 @@ app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery,
     var password = form["password"].ToString();
     var verificationToken = form["verificationToken"].ToString();
     var verifyOnSignIn = verificationToken.Length > 0;
-    var account = username.Length <= 100 && password.Length <= 200
+    var validLengths = username.Length is >= 1 and <= 100 && password.Length is >= 1 and <= 200;
+    if (validLengths && !limits.AllowStaffSignIn(username))
+        return await StaffRecoveryEndpoints.ThrottledSignInAsync(context, antiforgery, recovery, verificationToken);
+    var account = validLengths
         ? await accountService.AuthenticateAsync(username, password) : null;
     if (account is null)
         return verifyOnSignIn
@@ -231,7 +245,7 @@ app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery,
         new ClaimsPrincipal(identity),
         new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
     return Results.Redirect(verifyOnSignIn ? "/auth/recovery-email" : "/?staff=1");
-});
+}).RequireRateLimiting("staff-sign-in");
 
 app.MapGet("/auth/logout", async (HttpContext context) =>
 {
@@ -243,6 +257,7 @@ app.MapGet("/auth/logout", async (HttpContext context) =>
 
 app.MapStaticAssets();
 app.MapGuestAccess();
+app.MapGuestFeedback();
 app.MapStaffRecovery();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

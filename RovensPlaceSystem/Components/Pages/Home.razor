@@ -197,8 +197,18 @@
                                     </div>
                                 }
                             </div>
-                            <label>Phone number or Messenger<input @bind="guestContact" @bind:event="oninput" required maxlength="80" disabled="@isSubmittingReservation" /></label>
-                            <p>If staff approve the stay, we’ll email your request number and booking details to your verified email address.</p>
+                            <div class="guest-backup-contact">
+                                <label>Phone number or Messenger (optional)<input @bind="guestContact" @bind:event="oninput" aria-describedby="guest-backup-contact-help" maxlength="@ReservationService.BackupContactLimit" disabled="@isSubmittingReservation" /></label>
+                                <p id="guest-backup-contact-help">Staff may use this if they need to reach you about your request.</p>
+                            </div>
+                            <div class="notice guest-approval-notice">
+                                <strong>Approval notification</strong>
+                                <p>If staff approve your request, we’ll send your request number and booking details to your verified email.</p>
+                                @if (isGuestUser && guestUser.FindFirstValue(ClaimTypes.Email) is { Length: > 0 } guestEmail)
+                                {
+                                    <p class="guest-notification-email">@guestEmail</p>
+                                }
+                            </div>
                             @if (!string.IsNullOrWhiteSpace(formMessage))
                             {
                                 <p id="reservation-form-message" class="error" role="alert" tabindex="-1">@formMessage</p>
@@ -483,7 +493,7 @@
                         </div>
 
                         <dl class="request-facts">
-                            <dt>Contact</dt><dd>@selectedRequest.Contact</dd>
+                            <dt>Backup contact</dt><dd>@(string.IsNullOrWhiteSpace(selectedRequest.Contact) ? "Not provided" : selectedRequest.Contact)</dd>
                             <dt>Stay dates</dt><dd>@FormatStayDates(selectedRequest)</dd>
                             <dt>Booked room type</dt><dd>@selectedRequest.StayName</dd>
                             <dt>Group size</dt><dd>@selectedRequest.GuestCount</dd>
@@ -1076,7 +1086,7 @@
 
 @code {
     private const string ResortMapUrl = "https://www.google.com/maps/search/?api=1&query=Roven%27s+Place+Cabongaoan+Burgos+Pangasinan";
-    private const string ReservationFollowUp = "Staff will review your request. If approved, we’ll email your request number and booking details.";
+    private const string ReservationFollowUp = "Staff will review your request. If approved, we’ll send your request number and booking details to your verified email.";
     private string currentPage = "home";
     [SupplyParameterFromQuery(Name = "staff")]
     public string? StaffMode { get; set; }
@@ -1448,7 +1458,7 @@
 
         reservations = savedReservations.Select(reservation => new Reservation(
             reservation.GuestName,
-            reservation.ContactNumber,
+            string.IsNullOrWhiteSpace(reservation.ContactNumber) ? reservation.AlternateContact ?? "" : reservation.ContactNumber,
             reservation.GuestCount,
             reservation.AccommodationTypeId switch
             {
@@ -2077,9 +2087,9 @@
         if (isSubmittingReservation || reservationStep != ReservationStep.Review) return;
         if (guestCount < 1) { formMessage = "Go back and enter the number of guests."; return; }
         if (!TryGetStayDates(out var checkIn, out var checkOut)) { formMessage = "Go back and choose valid stay dates."; return; }
-        if (string.IsNullOrWhiteSpace(guestName) || string.IsNullOrWhiteSpace(guestContact))
+        if (string.IsNullOrWhiteSpace(guestName))
         {
-            formMessage = "Enter your full name and a phone number or Messenger contact.";
+            formMessage = "Enter your full name.";
             return;
         }
         var stay = SelectedStay;
@@ -2089,7 +2099,7 @@
         var databaseReservation = new RovensPlaceSystem.Models.Reservation
         {
             GuestName = guestName.Trim(),
-            ContactNumber = guestContact.Trim(),
+            AlternateContact = string.IsNullOrWhiteSpace(guestContact) ? null : guestContact.Trim(),
             CheckInDate = checkIn,
             CheckOutDate = checkOut,
             GuestCount = guestCount,
@@ -2115,7 +2125,7 @@
                 return;
             }
 
-            reservations.Add(new Reservation(databaseReservation.GuestName, databaseReservation.ContactNumber, databaseReservation.GuestCount,
+            reservations.Add(new Reservation(databaseReservation.GuestName, databaseReservation.AlternateContact ?? "", databaseReservation.GuestCount,
                 stay.Id, stay.Name, checkIn, checkOut, "Pending")
             {
                 Id = databaseReservation.Id,

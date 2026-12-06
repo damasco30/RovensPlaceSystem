@@ -362,6 +362,8 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .guest-contact-form p.error { color: #8c3027; }
 .guest-contact-form button { justify-self: start; }
 .guest-name-field { display: grid; gap: 6px; min-width: 0; }
+.guest-backup-contact, .guest-approval-notice { display: grid; gap: 5px; min-width: 0; }
+.guest-approval-notice .guest-notification-email { color: #173d35; font-weight: 700; overflow-wrap: anywhere; }
 .guest-name-suggestion {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;

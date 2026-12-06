@@ -14,6 +14,7 @@ namespace RovensPlaceSystem.Services
         public sealed record RoomMoveDetails(string Reason, bool GuestRequested, decimal? AdditionalCharge, bool GuestAgreedToCharge);
 
         internal const int GuestNameLimit = 100;
+        internal const int BackupContactLimit = 80;
         private static readonly int[] RoomTypeIds = [1, 2, 3];
 
         private readonly RovensPlaceDbContext _database;
@@ -191,10 +192,13 @@ namespace RovensPlaceSystem.Services
                 throw new UnauthorizedAccessException("Sign in with a verified email to send a request.");
 
             if (reservation.GuestName.Trim().Length is < 1 or > GuestNameLimit ||
-                reservation.ContactNumber.Trim().Length is < 1 or > 80 ||
                 reservation.GuestCount < 1 || reservation.CheckInDate < DateOnly.FromDateTime(ManilaNow) ||
                 reservation.CheckOutDate <= reservation.CheckInDate)
-                return ([], "Check your name, contact details, dates, and guest count.");
+                return ([], "Check your name, stay dates, and guest count.");
+
+            if (reservation.ContactNumber.Trim().Length > 40 ||
+                reservation.AlternateContact?.Trim().Length > BackupContactLimit)
+                return ([], "Enter a shorter phone number or Messenger contact.");
 
             await using var transaction = await _database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
             if (!await _database.GuestAccounts.AnyAsync(account => account.Id == guestId, cancellationToken))

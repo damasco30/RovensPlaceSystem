@@ -179,10 +179,22 @@
                         <form class="guest-contact-form" aria-labelledby="guest-contact-title" @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                             <h2 id="guest-contact-title">Contact details</h2>
                             <div class="guest-name-field">
-                                <label>Full name<input @ref="guestNameInput" @bind="guestName" @bind:event="oninput" autocomplete="name" required maxlength="@ReservationService.GuestNameLimit" disabled="@isSubmittingReservation" /></label>
+                                <label>Full name<input id="reservation-guest-name" @ref="guestNameInput" @bind="guestName" @bind:event="oninput" autocomplete="name" required maxlength="@ReservationService.GuestNameLimit" disabled="@isSubmittingReservation" /></label>
                                 @if (isGuestUser && guestUser.Identity?.Name is { Length: > 0 } accountName)
                                 {
-                                    <button class="secondary-button guest-name-suggestion" type="button" disabled="@isSubmittingReservation" @onclick="() => UseGuestAccountNameAsync(accountName)">Use @accountName</button>
+                                    <div class="guest-name-suggestion">
+                                        <span class="guest-name-account-icon" aria-hidden="true">
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                                                <circle cx="12" cy="8" r="4" />
+                                                <path d="M5 21v-2a7 7 0 0 1 14 0v2" />
+                                            </svg>
+                                        </span>
+                                        <div class="guest-name-account">
+                                            <small>From your guest account</small>
+                                            <strong id="reservation-account-name">@accountName</strong>
+                                        </div>
+                                        <button class="secondary-button" type="button" aria-controls="reservation-guest-name" aria-describedby="reservation-account-name" disabled="@isSubmittingReservation" @onclick="() => UseGuestAccountNameAsync(accountName)">Use name</button>
+                                    </div>
                                 }
                             </div>
                             <label>Phone number or Messenger<input @bind="guestContact" @bind:event="oninput" required maxlength="80" disabled="@isSubmittingReservation" /></label>

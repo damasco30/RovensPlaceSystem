@@ -6,7 +6,7 @@
 
 <section id="guest-ratings" class="public-guest-ratings" aria-labelledby="guest-ratings-title">
     <div class="public-guest-ratings-heading">
-        <h2 id="guest-ratings-title" tabindex="-1">Guest ratings</h2>
+        <h2 id="guest-ratings-title" tabindex="-1">Guest ratings and feedback</h2>
         <GuestFeedbackForm FeedbackSaved="LoadRatingsAsync" />
     </div>
     <div aria-live="polite">
@@ -28,7 +28,7 @@
                         @if (ratings.TryGetValue(topic, out var summary))
                         {
                             <dd>
-                                <strong>@summary.Average.ToString("0.00", CultureInfo.InvariantCulture) out of 5</strong>
+                                <span><strong>@summary.Average.ToString("0.00", CultureInfo.InvariantCulture)</strong> out of 5</span>
                                 <span>@summary.Count @(summary.Count == 1 ? "rating" : "ratings")</span>
                             </dd>
                         }

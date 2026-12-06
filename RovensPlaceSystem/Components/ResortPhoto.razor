@@ -3,10 +3,13 @@
 
 <figure>
     <button class="photo-preview" type="button" aria-label="@($"Enlarge photo: {Caption}")" @onclick="OpenAsync">
-        <img src="@Image" alt="@Caption" loading="lazy" />
-        <span class="photo-preview-hint">View larger</span>
+        <img src="@Image" alt="@Caption" loading="@(Eager ? "eager" : "lazy")" />
+        <span class="photo-preview-hint">@PreviewLabel</span>
     </button>
-    <figcaption>@Caption</figcaption>
+    @if (ShowCaption)
+    {
+        <figcaption>@Caption</figcaption>
+    }
 </figure>
 
 <dialog @ref="dialog" class="photo-viewer" aria-label="@Caption">
@@ -31,6 +34,9 @@
 @code {
     [Parameter, EditorRequired] public string Image { get; set; } = "";
     [Parameter, EditorRequired] public string Caption { get; set; } = "";
+    [Parameter] public string PreviewLabel { get; set; } = "View larger";
+    [Parameter] public bool ShowCaption { get; set; } = true;
+    [Parameter] public bool Eager { get; set; }
 
     private ElementReference dialog;
     private IJSObjectReference? module;

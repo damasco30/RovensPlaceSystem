@@ -1,7 +1,3 @@
-export function showForm(form) {
-    focusSection(form);
-}
-
 export function showSection(id) {
     focusSection(document.getElementById(id));
 }
@@ -9,7 +5,7 @@ export function showSection(id) {
 function focusSection(section) {
     if (!section?.isConnected) return;
 
-    section.querySelector("h2")?.focus({ preventScroll: true });
+    section.querySelector("h1, h2")?.focus({ preventScroll: true });
     section.scrollIntoView({
         behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
         block: "start"
@@ -31,22 +27,22 @@ export function closeDialog(dialog) {
     if (dialog?.open) dialog.close();
 }
 
-export function showDeskDialog(dialog) {
+export function showDismissibleDialog(dialog) {
     if (!dialog?.isConnected || dialog.open) return;
 
-    dialog.addEventListener("cancel", cancelDeskDialog);
+    dialog.addEventListener("cancel", dismissWithEscape);
     dialog.showModal();
 }
 
-function cancelDeskDialog(event) {
+function dismissWithEscape(event) {
     event.preventDefault();
-    event.currentTarget.querySelector("[data-desk-dialog-close]")?.click();
+    event.currentTarget.querySelector("[data-dismiss-dialog]")?.click();
 }
 
-export function closeDeskDialog(dialog, focusTarget) {
+export function closeDismissibleDialog(dialog, focusTarget) {
     if (!dialog?.open) return;
 
-    dialog.removeEventListener("cancel", cancelDeskDialog);
+    dialog.removeEventListener("cancel", dismissWithEscape);
     dialog.close();
     if (document.activeElement === document.body || dialog.contains(document.activeElement)) {
         document.querySelector(focusTarget)?.focus();

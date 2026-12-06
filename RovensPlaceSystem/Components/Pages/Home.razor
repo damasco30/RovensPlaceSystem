@@ -16,6 +16,7 @@
 @inject GuestInquiryService GuestInquiryService
 @inject AssistantKnowledgeService AssistantKnowledgeService
 @inject AccountService AccountService
+@inject StaffRecoveryService StaffRecovery
 @inject ApprovalEmailService ApprovalEmails
 @inject AccommodationPricingService PricingService
 @inject ILogger<Home> Logger
@@ -257,13 +258,42 @@
     }
     else if (currentPage == "staff")
     {
-        <section class="page-heading">
-            <p class="eyebrow">@(isOwner ? "OWNER / ADMIN" : "AUTHORIZED STAFF")</p>
-            <h1>Reservation desk</h1>
-            <p>Review guest requests and update their status. Reservation requests are not confirmed until staff approves them.</p>
-            <a class="secondary-button" href="/auth/recovery-email" data-enhance-nav="false">Recovery email</a>
-        </section>
-        <section class="content-section reservation-desk">
+        <div class="desk-layout">
+            <aside class="desk-sidebar">
+                <p class="desk-sidebar-title">@(isOwner ? "Admin desk" : "Staff desk")</p>
+                <nav aria-label="Desk navigation">
+                    <div class="desk-nav-group" role="group" aria-label="Front desk">
+                        <p aria-hidden="true">Front desk</p>
+                        @foreach (var item in FrontDeskSections)
+                        {
+                            <button type="button" aria-current="@(deskSection == item.Section ? "page" : null)"
+                                    @onclick="() => OpenDeskSectionAsync(item.Section)">@item.Label</button>
+                        }
+                    </div>
+                    @if (isOwner)
+                    {
+                        <div class="desk-nav-group" role="group" aria-label="Management">
+                            <p aria-hidden="true">Management</p>
+                            @foreach (var item in ManagementSections)
+                            {
+                                <button type="button" aria-current="@(deskSection == item.Section ? "page" : null)"
+                                        @onclick="() => OpenDeskSectionAsync(item.Section)">@item.Label</button>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="desk-nav-group">
+                            <a href="/auth/recovery-email" data-enhance-nav="false">My recovery email</a>
+                        </div>
+                    }
+                </nav>
+            </aside>
+            <section class="desk-content" aria-label="@DeskSectionLabel" tabindex="-1" @ref="deskContent">
+            @if (deskSection == DeskSection.Reservations)
+            {
+            <section class="reservation-desk" aria-labelledby="reservation-desk-title">
+            <h1 id="reservation-desk-title" tabindex="-1">Reservations</h1>
             @{
                 var visibleRequests = GetVisibleRequests();
                 var selectedRequest = visibleRequests.FirstOrDefault(request => request.Id == selectedRequestId);
@@ -299,7 +329,6 @@
                 </label>
             </div>
 
-            <div class="request-workspace">
                 <div class="request-list" aria-label="Reservation requests">
                     @if (visibleRequests.Count == 0)
                     {
@@ -313,14 +342,15 @@
                                 var isSelected = request.Id == selectedRequestId;
                                 <li @key="request.Id" class="request-row @(isSelected ? "request-row-selected" : null)">
                                     <div class="request-row-summary">
-                                        <strong>@request.GuestName</strong>
+                                        <strong>@(string.IsNullOrWhiteSpace(request.GuestName) ? "Guest name unavailable" : request.GuestName)</strong>
                                         <small>@FormatStayDates(request) · @request.GuestCount @(request.GuestCount == 1 ? "guest" : "guests")</small>
-                                        <span>@request.StayName</span>
+                                        <span>@request.StayName · Request #@request.Id</span>
                                     </div>
+                                    <span class="reservation-status-badge status-@request.Status.ToLowerInvariant()">@request.Status</span>
                                     <button class="@(isSelected || request.Status == "Pending" && !request.IsArchived ? "primary-button" : "secondary-button")"
-                                            type="button" aria-expanded="@(isSelected ? "true" : "false")" aria-controls="request-details"
-                                            disabled="@deskBusy" @onclick="() => ToggleRequestDetailsAsync(request)">
-                                        @(isSelected ? "Hide details" : request.Status == "Pending" && !request.IsArchived ? "Review request" : "View request")<span class="request-sr-only"> for @request.GuestName, request @request.Id</span>
+                                            type="button" aria-haspopup="dialog"
+                                            disabled="@deskBusy" @onclick="() => OpenRequestDetailsAsync(request)">
+                                        @(request.Status == "Pending" && !request.IsArchived ? "Review request" : "View request")<span class="request-sr-only"> for @request.GuestName, request @request.Id</span>
                                     </button>
                                 </li>
                             }
@@ -328,17 +358,16 @@
                     }
                 </div>
 
-                <section id="request-details" class="request-details @(selectedRequest is null ? "request-details-empty" : null)" aria-labelledby="request-details-title">
-                    @if (selectedRequest is null)
-                    {
-                        <h2 id="request-details-title" tabindex="-1">Request details</h2>
-                        <p>Select a request to see its details and actions.</p>
-                    }
-                    else
-                    {
+                @if (selectedRequest is not null)
+                {
+                    <dialog class="request-details desk-request-drawer" aria-labelledby="request-details-title" @ref="requestDetailsDialog">
+                        <div class="desk-drawer-actions">
+                            <button class="secondary-button" type="button" data-desk-dialog-close disabled="@deskBusy"
+                                    @onclick="CloseRequestDetailsAsync">Close details</button>
+                        </div>
                         <div class="request-details-header">
                             <div>
-                                <h2 id="request-details-title" tabindex="-1" @ref="requestDetailsHeading">@selectedRequest.GuestName</h2>
+                                <h2 id="request-details-title" tabindex="-1" autofocus>@(string.IsNullOrWhiteSpace(selectedRequest.GuestName) ? "Request details" : selectedRequest.GuestName)</h2>
                                 <small>Request #@selectedRequest.Id</small>
                             </div>
                             <span class="reservation-status-badge status-@selectedRequest.Status.ToLowerInvariant()"
@@ -602,16 +631,19 @@
                         {
                             <p class="@(reservationStatusError ? "error" : "notice")" role="status">@staffMessage</p>
                         }
-                    }
-                </section>
-            </div>
+                    </dialog>
+                }
             @if (selectedRequest is null && !string.IsNullOrWhiteSpace(staffMessage))
             {
                 <p class="@(reservationStatusError ? "error" : "notice")" role="status">@staffMessage</p>
             }
 
-            <details class="room-readiness-panel">
-                <summary>Room readiness and cleaning</summary>
+            </section>
+            }
+            else if (deskSection == DeskSection.Readiness)
+            {
+            <section class="room-readiness-panel desk-panel" aria-labelledby="room-readiness-title">
+                <h1 id="room-readiness-title" tabindex="-1">Room readiness</h1>
                 <p>After checkout, finish cleaning and select Mark ready. Future bookings and maintenance still apply. Checkout is due at 12:00 noon, Philippine time. Refresh the desk to see the latest updates.</p>
                 <div class="table-wrap"><table><thead><tr><th>Room</th><th>Current condition</th><th>Action</th></tr></thead><tbody>
                     @foreach (var unit in roomInventory)
@@ -629,15 +661,16 @@
                         </td></tr>
                     }
                 </tbody></table></div>
-            </details>
-
-            <button class="maintenance-toggle" type="button" aria-expanded="@(showMaintenanceSettings ? "true" : "false")" aria-controls="room-maintenance-settings" @onclick="ToggleMaintenanceSettings">
-                @(showMaintenanceSettings ? "Hide room maintenance settings −" : "Room maintenance settings +")
-            </button>
-            @if (showMaintenanceSettings)
+                @if (!string.IsNullOrWhiteSpace(roomReadinessMessage))
+                {
+                    <p id="room-readiness-feedback" tabindex="-1" class="@(roomReadinessError ? "error" : "notice")" role="status">@roomReadinessMessage</p>
+                }
+            </section>
+            }
+            else if (deskSection == DeskSection.Maintenance)
             {
-            <section id="room-maintenance-settings" class="ai-knowledge-section account-settings-section maintenance-section">
-                <div class="section-title"><div><p class="eyebrow">ROOM AVAILABILITY</p><h2>Room maintenance</h2></div></div>
+            <section id="room-maintenance-settings" class="ai-knowledge-section account-settings-section maintenance-section desk-panel">
+                <h1>Room maintenance</h1>
                 <p>Mark a room unavailable for a date range. Requests overlapping maintenance dates will skip that room.</p>
                 <form class="knowledge-form maintenance-form" @onsubmit="AddMaintenanceAsync" @onsubmit:preventDefault="true">
                     <label>Room<select @bind="maintenanceUnitId" required><option value="0">Choose a room</option>@foreach (var unit in roomInventory){<option value="@unit.Id">@unit.UnitCode · @unit.AccommodationType.Name</option>}</select></label>
@@ -671,14 +704,21 @@
 
             @if (isOwner)
             {
-            <button class="settings-toggle" type="button" aria-expanded="@(showAdministrationSettings ? "true" : "false")" aria-controls="administration-account-settings" @onclick="ToggleAdministrationSettings">
-                @(showAdministrationSettings ? "Hide Administration Account Settings −" : "Administration Account Settings +")
-            </button>
-            @if (showAdministrationSettings)
+            @if (deskSection == DeskSection.Accounts)
             {
-            <section id="administration-account-settings" class="ai-knowledge-section account-settings-section administration-settings">
-                <div class="section-title"><div><p class="eyebrow">OWNER / ADMIN SETTINGS</p><h2>Administration Account Settings</h2></div></div>
-                <p>Update the admin sign-in or create individual staff accounts. Staff accounts can review reservations but cannot manage accounts or AI information.</p>
+            <section id="administration-account-settings" class="ai-knowledge-section account-settings-section administration-settings desk-panel">
+                <h1>Accounts &amp; recovery</h1>
+                <div class="desk-recovery-card">
+                    <div>
+                        <h2>Admin recovery email</h2>
+                        <span class="reservation-status-badge @(adminRecoveryEmail is null ? "status-pending" : "status-approved")">@adminRecoveryStatus</span>
+                        @if (adminRecoveryEmail is not null)
+                        {
+                            <small>@adminRecoveryEmail</small>
+                        }
+                    </div>
+                    <a class="secondary-button" href="/auth/recovery-email" data-enhance-nav="false">Manage recovery emails</a>
+                </div>
                 <div class="account-settings-grid">
                     <form class="knowledge-form" @onsubmit="UpdateOwnerCredentialsAsync" @onsubmit:preventDefault="true">
                         <h3>Change admin sign-in</h3>
@@ -687,17 +727,6 @@
                         <label>New password<div class="password-field"><input id="new-owner-password" @bind="newOwnerPassword" type="@(showNewOwnerPassword ? "text" : "password")" autocomplete="new-password" required minlength="8" maxlength="200" /><button class="password-toggle" type="button" aria-controls="new-owner-password" aria-label="@(showNewOwnerPassword ? "Hide new password" : "Show new password")" aria-pressed="@(showNewOwnerPassword ? "true" : "false")" title="@(showNewOwnerPassword ? "Hide new password" : "Show new password")" @onclick="() => showNewOwnerPassword = !showNewOwnerPassword"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label>
                         <button class="primary-button" type="submit" disabled="@isAccountSaving">Save admin login</button>
                     </form>
-                </div>
-                @if (!string.IsNullOrWhiteSpace(accountMessage))
-                {
-                    <p class="@(accountMessageIsError ? "error" : "notice")" role="status">@accountMessage</p>
-                }
-                <button class="settings-toggle" type="button" aria-expanded="@(showStaffAccountSettings ? "true" : "false")" aria-controls="staff-account-settings" @onclick="ToggleStaffAccountSettings">
-                    @(showStaffAccountSettings ? "Hide staff account settings −" : "Register a staff account +")
-                </button>
-                @if (showStaffAccountSettings)
-                {
-                    <div id="staff-account-settings" class="staff-account-settings">
                         <form class="knowledge-form" @onsubmit="CreateStaffAccountAsync" @onsubmit:preventDefault="true">
                             <h3>Create a staff account</h3>
                             <label>Staff username<input @bind="newStaffUsername" autocomplete="off" required minlength="3" maxlength="100" /></label>
@@ -705,6 +734,12 @@
                             <small>Give the staff member their login privately. They should use a unique password.</small>
                             <button class="primary-button" type="submit" disabled="@isAccountSaving">Create staff account</button>
                         </form>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(accountMessage))
+                {
+                    <p class="@(accountMessageIsError ? "error" : "notice")" role="status">@accountMessage</p>
+                }
+                    <div class="staff-account-settings">
                         <h3>Registered staff accounts</h3>
                         <p class="account-removal-note">Removing an account deletes its login. If that staff member is signed in, the next desk action will require them to sign in again.</p>
                         @if (staffAccounts.Count == 0)
@@ -717,7 +752,17 @@
                                 @foreach (var account in staffAccounts)
                                 {
                                     <li>
-                                        <span><strong>@account.Username</strong><small>Created @FormatManilaTime(account.CreatedAtUtc) Manila time</small></span>
+                                        <div class="desk-account-summary">
+                                            <strong>@account.Username</strong>
+                                            <small>Created @FormatManilaTime(account.CreatedAtUtc) Manila time</small>
+                                            <div>
+                                                <span class="reservation-status-badge @(account.RecoveryEmail is null ? "status-pending" : "status-approved")">@(account.RecoveryEmail is null ? "Setup needed" : "Verified")</span>
+                                                @if (account.RecoveryEmail is not null)
+                                                {
+                                                    <small>@account.RecoveryEmail</small>
+                                                }
+                                            </div>
+                                        </div>
                                         @if (staffAccountIdToDelete == account.Id)
                                         {
                                             <span class="account-delete-confirm">Remove this staff account?</span>
@@ -733,42 +778,24 @@
                             </ul>
                         }
                     </div>
-                }
             </section>
             }
-            <button class="settings-toggle" type="button" aria-expanded="@(showMonthlyIncome ? "true" : "false")"
-                    aria-controls="monthly-income-sheet" @onclick="() => showMonthlyIncome = !showMonthlyIncome">
-                @(showMonthlyIncome ? "Hide monthly income sheet −" : "Monthly income sheet +")
-            </button>
-            @if (showMonthlyIncome)
+            else if (deskSection == DeskSection.Income)
             {
                 <MonthlyIncomeSheet />
             }
-            <button class="settings-toggle" type="button" aria-expanded="@(showManagePrices ? "true" : "false")"
-                    aria-controls="manage-prices" @onclick="() => showManagePrices = !showManagePrices">
-                @(showManagePrices ? "Hide manage prices −" : "Manage prices +")
-            </button>
-            @if (showManagePrices)
+            else if (deskSection == DeskSection.Prices)
             {
                 <ManagePrices />
             }
-            <button class="settings-toggle" type="button" aria-expanded="@(showGuestFeedbackInbox ? "true" : "false")"
-                    aria-controls="guest-feedback-inbox" @onclick="() => showGuestFeedbackInbox = !showGuestFeedbackInbox">
-                @(showGuestFeedbackInbox ? "Hide guest feedback −" : "Guest feedback +")
-            </button>
-            @if (showGuestFeedbackInbox)
+            else if (deskSection == DeskSection.Feedback)
             {
                 <GuestFeedbackInbox />
             }
-            <button class="settings-toggle" type="button" aria-expanded="@(showAssistantKnowledge ? "true" : "false")" aria-controls="assistant-knowledge-settings" @onclick="ToggleAssistantKnowledge">
-                @(showAssistantKnowledge ? "Hide AI information −" : "AI information +")
-            </button>
-            @if (showAssistantKnowledge)
+            else if (deskSection == DeskSection.AssistantInformation)
             {
-            <section id="assistant-knowledge-settings" class="ai-knowledge-section">
-                <div class="section-title">
-                    <div><p class="eyebrow">GUEST ASSISTANT</p><h2>AI information</h2></div>
-                </div>
+            <section id="assistant-knowledge-settings" class="ai-knowledge-section desk-panel">
+                <h1>AI information</h1>
                 <p>Add the current answer staff want the AI to use. Changes are saved to the database and used the next time a guest asks a question.</p>
                     <form class="knowledge-form" @onsubmit="SaveAssistantKnowledgeAsync" @onsubmit:preventDefault="true">
                         <label>Question or topic
@@ -825,17 +852,18 @@
             </section>
             }
             }
-        </section>
+            </section>
+        </div>
     }
 </main>
 
 @if (pendingStayActionId.HasValue)
 {
-    <div class="modal-backdrop"><section class="capacity-dialog" role="dialog" aria-modal="true" aria-labelledby="stay-action-title">
+    <dialog class="capacity-dialog desk-stay-dialog" aria-labelledby="stay-action-title" @ref="stayActionDialog">
         <h2 id="stay-action-title">@stayActionTitle</h2>
         <p>@stayActionPrompt</p>
-        <div class="button-row"><button class="primary-button" type="button" disabled="@stayActionBusy" @onclick="ConfirmStayActionAsync">@(stayActionBusy ? "Saving…" : "Confirm")</button><button class="secondary-button" type="button" disabled="@stayActionBusy" @onclick="() => pendingStayActionId = null">Cancel</button></div>
-    </section></div>
+        <div class="button-row"><button class="primary-button" type="button" disabled="@stayActionBusy" @onclick="ConfirmStayActionAsync">@(stayActionBusy ? "Saving…" : "Confirm")</button><button class="secondary-button" type="button" data-desk-dialog-close autofocus disabled="@stayActionBusy" @onclick="CloseStayActionAsync">Cancel</button></div>
+    </dialog>
 }
 
 <dialog class="reservation-notification @(reservationNotice?.IsError == true ? "reservation-notification-error" : null)"
@@ -891,6 +919,8 @@
     </footer>
 }
 
+@if (currentPage != "staff")
+{
 <button class="assistant-button" @onclick="ToggleAssistant" aria-label="@(showAssistant ? "Close AI guest assistant" : "Open AI guest assistant")">
     @if (!showAssistant)
     {
@@ -922,6 +952,7 @@
         }
         <form class="assistant-form" @onsubmit="SendQuestionAsync" @onsubmit:preventDefault="true"><input @bind="question" maxlength="500" placeholder="Ask a question" aria-label="Ask a question" disabled="@isAssistantSending" /><button type="submit" disabled="@isAssistantSending">Send</button></form>
     </aside>
+}
 }
 
 @code {
@@ -973,14 +1004,30 @@
     private string maintenanceMessage = "";
     private bool maintenanceMessageIsError;
     private bool isSavingMaintenance;
-    private bool showMaintenanceSettings;
-    private bool showAdministrationSettings;
-    private bool showMonthlyIncome;
-    private bool showManagePrices;
-    private bool showGuestFeedbackInbox;
+    private enum DeskSection { Reservations, Readiness, Maintenance, Accounts, Prices, Income, Feedback, AssistantInformation }
+    private static readonly (DeskSection Section, string Label)[] FrontDeskSections =
+    [
+        (DeskSection.Reservations, "Reservations"),
+        (DeskSection.Readiness, "Room readiness"),
+        (DeskSection.Maintenance, "Maintenance")
+    ];
+    private static readonly (DeskSection Section, string Label)[] ManagementSections =
+    [
+        (DeskSection.Accounts, "Accounts & recovery"),
+        (DeskSection.Prices, "Manage prices"),
+        (DeskSection.Income, "Monthly income"),
+        (DeskSection.Feedback, "Guest feedback"),
+        (DeskSection.AssistantInformation, "AI information")
+    ];
+    private DeskSection deskSection = DeskSection.Reservations;
+    private string DeskSectionLabel => FrontDeskSections.Concat(ManagementSections).First(item => item.Section == deskSection).Label;
+    private ElementReference deskContent;
+    private bool focusDeskContent;
+    private string roomReadinessMessage = "";
+    private bool roomReadinessError;
+    private string? adminRecoveryEmail;
+    private string adminRecoveryStatus = "Unavailable";
     private List<PriceRule> publishedRates = [];
-    private bool showStaffAccountSettings;
-    private bool showAssistantKnowledge;
     private bool showAssistant;
     private bool isAssistantSending;
     private string question = "";
@@ -998,8 +1045,10 @@
     private RequestSort requestSort = RequestSort.Oldest;
     private string requestSearch = "";
     private int? selectedRequestId;
-    private bool focusRequestDetails;
-    private ElementReference requestDetailsHeading;
+    private bool openRequestDetails;
+    private ElementReference requestDetailsDialog;
+    private bool openStayAction;
+    private ElementReference stayActionDialog;
     private bool isArchivingReservation;
     private readonly Dictionary<int, string> pendingReservationStatuses = new();
     private readonly Dictionary<int, HashSet<int>> draftRoomIds = new();
@@ -1049,7 +1098,7 @@
     private string accountMessage = "";
     private bool accountMessageIsError;
     private bool isAccountSaving;
-    private IReadOnlyList<(int Id, string Username, DateTime CreatedAtUtc)> staffAccounts = Array.Empty<(int, string, DateTime)>();
+    private IReadOnlyList<(int Id, string Username, DateTime CreatedAtUtc, string? RecoveryEmail)> staffAccounts = [];
     private int? staffAccountIdToDelete;
 
 
@@ -1172,7 +1221,35 @@
             return;
         }
 
+        if (currentPage != "staff")
+            deskSection = DeskSection.Reservations;
         await LoadStaffDeskAsync();
+    }
+
+    private async Task OpenDeskSectionAsync(DeskSection section)
+    {
+        if (section == deskSection || !isStaffUser ||
+            (!isOwner && ManagementSections.Any(item => item.Section == section)))
+            return;
+
+        deskSection = section;
+        focusDeskContent = true;
+        if (section == DeskSection.Accounts)
+        {
+            await LoadStaffAccountsAsync();
+            try
+            {
+                var owner = await StaffRecovery.GetSignedInAccountAsync(currentUser, CancellationToken.None);
+                adminRecoveryEmail = AccountService.MaskRecoveryEmail(owner?.RecoveryEmail);
+                adminRecoveryStatus = owner is null ? "Unavailable" : adminRecoveryEmail is null ? "Setup needed" : "Verified";
+            }
+            catch (Exception exception)
+            {
+                Logger.LogWarning(exception, "Could not load admin recovery status");
+                adminRecoveryEmail = null;
+                adminRecoveryStatus = "Unavailable";
+            }
+        }
     }
 
     private async Task LoadStaffDeskAsync()
@@ -1457,18 +1534,25 @@
         requestTab = tab;
         selectedRequestId = null;
         ClearRoomReassignment();
-        focusRequestDetails = false;
+        openRequestDetails = false;
         staffMessage = "";
     }
 
-    private async Task ToggleRequestDetailsAsync(Reservation request)
+    private async Task OpenRequestDetailsAsync(Reservation request)
     {
-        selectedRequestId = selectedRequestId == request.Id ? null : request.Id;
+        selectedRequestId = request.Id;
         ClearRoomReassignment();
         staffMessage = "";
-        focusRequestDetails = selectedRequestId.HasValue;
-        if (selectedRequestId.HasValue && NeedsRoomSelection(request, SelectedReservationStatus(request)))
+        openRequestDetails = true;
+        if (NeedsRoomSelection(request, SelectedReservationStatus(request)))
             await LoadRoomAssignmentAsync(request);
+    }
+
+    private async Task CloseRequestDetailsAsync()
+    {
+        await reservationNavigation!.InvokeVoidAsync("closeDeskDialog", requestDetailsDialog, "#reservation-desk-title");
+        selectedRequestId = null;
+        ClearRoomReassignment();
     }
 
     private List<Reservation> GetVisibleRequests()
@@ -1514,10 +1598,6 @@
         $"{request.CheckIn:MMM d, yyyy} – {request.CheckOut:MMM d, yyyy}";
 
     private void ToggleAssistant() => showAssistant = !showAssistant;
-    private void ToggleMaintenanceSettings() => showMaintenanceSettings = !showMaintenanceSettings;
-    private void ToggleAdministrationSettings() => showAdministrationSettings = !showAdministrationSettings;
-    private void ToggleStaffAccountSettings() => showStaffAccountSettings = !showStaffAccountSettings;
-    private void ToggleAssistantKnowledge() => showAssistantKnowledge = !showAssistantKnowledge;
     private void UpdateCheckIn(ChangeEventArgs args) => checkInValue = args.Value?.ToString() ?? "";
     private void UpdateCheckOut(ChangeEventArgs args) => checkOutValue = args.Value?.ToString() ?? "";
     private void UpdateMaintenanceStart(ChangeEventArgs args) => maintenanceStartValue = args.Value?.ToString() ?? "";
@@ -1557,11 +1637,25 @@
             return;
         }
 
-        if (focusRequestDetails)
+        if (focusDeskContent)
         {
-            focusRequestDetails = false;
+            focusDeskContent = false;
             if (currentPage == "staff")
-                await requestDetailsHeading.FocusAsync();
+                await deskContent.FocusAsync();
+        }
+
+        if (openRequestDetails)
+        {
+            openRequestDetails = false;
+            reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+            await reservationNavigation.InvokeVoidAsync("showDeskDialog", requestDetailsDialog);
+        }
+
+        if (openStayAction)
+        {
+            openStayAction = false;
+            reservationNavigation ??= await JS.InvokeAsync<IJSObjectReference>("import", "./reservation-navigation.js");
+            await reservationNavigation.InvokeVoidAsync("showDeskDialog", stayActionDialog);
         }
 
         if (openReservationNotice)
@@ -1713,7 +1807,7 @@
         var title = isError ? "Could not add maintenance notice" : "Maintenance notice added";
         maintenanceMessage = isError ? message : $"{title}. {message}";
         maintenanceMessageIsError = isError;
-        if (currentPage == "staff" && showMaintenanceSettings)
+        if (currentPage == "staff" && deskSection == DeskSection.Maintenance)
             ShowReservationNotice(title, message, isError, returnFocusSelector: "#maintenance-save-feedback");
     }
 
@@ -2182,6 +2276,7 @@
     private void PrepareStayAction(int reservationId, bool checkout)
     {
         pendingStayActionId = reservationId;
+        openStayAction = true;
         stayActionKind = checkout ? "checkout" : "checkin";
         stayActionTitle = checkout ? "Check out guest" : "Check in guest";
         stayActionPrompt = checkout
@@ -2192,9 +2287,16 @@
     private void PrepareRoomReady(AccommodationUnit room)
     {
         pendingStayActionId = room.Id;
+        openStayAction = true;
         stayActionKind = "ready";
         stayActionTitle = $"Mark {room.UnitCode} ready";
         stayActionPrompt = "Confirm that cleaning is finished and the room is ready. Existing bookings and maintenance will still be respected.";
+    }
+
+    private async Task CloseStayActionAsync()
+    {
+        await reservationNavigation!.InvokeVoidAsync("closeDeskDialog", stayActionDialog, "#request-details-title, #room-readiness-title");
+        pendingStayActionId = null;
     }
 
     private async Task ConfirmStayActionAsync()
@@ -2240,9 +2342,18 @@
         finally
         {
             stayActionBusy = false;
-            pendingStayActionId = null;
-            if (currentPage == "staff" && !string.IsNullOrWhiteSpace(staffMessage))
-                ShowReservationNotice(reservationStatusError ? "Could not verify stay update" : "Stay update saved", staffMessage, reservationStatusError);
+            var isReadinessAction = stayActionKind == "ready";
+            if (isReadinessAction)
+            {
+                roomReadinessMessage = staffMessage;
+                roomReadinessError = reservationStatusError;
+                staffMessage = "";
+            }
+            await CloseStayActionAsync();
+            var message = isReadinessAction ? roomReadinessMessage : staffMessage;
+            if (currentPage == "staff" && !string.IsNullOrWhiteSpace(message))
+                ShowReservationNotice(reservationStatusError ? "Could not verify stay update" : "Stay update saved",
+                    message, reservationStatusError, isReadinessAction ? "#room-readiness-feedback" : "#request-details-title");
         }
     }
 

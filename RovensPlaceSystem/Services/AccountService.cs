@@ -123,12 +123,21 @@ public sealed class AccountService(
         return (true, $"Staff account '{username}' created.");
     }
 
-    public async Task<IReadOnlyList<(int Id, string Username, DateTime CreatedAtUtc)>> GetStaffAccountsAsync(CancellationToken cancellationToken = default) =>
-        await database.ResortAccounts.AsNoTracking()
+    public async Task<IReadOnlyList<(int Id, string Username, DateTime CreatedAtUtc, string? RecoveryEmail)>> GetStaffAccountsAsync(CancellationToken cancellationToken = default)
+    {
+        var accounts = await database.ResortAccounts.AsNoTracking()
             .Where(account => account.Role == "Staff" && account.IsActive)
             .OrderBy(account => account.Username)
-            .Select(account => new ValueTuple<int, string, DateTime>(account.Id, account.Username, account.CreatedAtUtc))
+            .Select(account => new { account.Id, account.Username, account.CreatedAtUtc, account.RecoveryEmail })
             .ToListAsync(cancellationToken);
+        return accounts.Select(account => (account.Id, account.Username, account.CreatedAtUtc, MaskRecoveryEmail(account.RecoveryEmail))).ToList();
+    }
+
+    internal static string? MaskRecoveryEmail(string? email)
+    {
+        var separator = email?.LastIndexOf('@') ?? -1;
+        return email is not null && separator > 0 ? $"{email[0]}•••{email[separator..]}" : null;
+    }
 
     public async Task<bool> IsActiveAccountAsync(ClaimsPrincipal user, string requiredRole, CancellationToken cancellationToken = default) =>
         int.TryParse(user.FindFirstValue("AccountId"), out var accountId) &&

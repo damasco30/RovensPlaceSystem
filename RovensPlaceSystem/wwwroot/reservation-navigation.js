@@ -31,6 +31,28 @@ export function closeDialog(dialog) {
     if (dialog?.open) dialog.close();
 }
 
+export function showDeskDialog(dialog) {
+    if (!dialog?.isConnected || dialog.open) return;
+
+    dialog.addEventListener("cancel", cancelDeskDialog);
+    dialog.showModal();
+}
+
+function cancelDeskDialog(event) {
+    event.preventDefault();
+    event.currentTarget.querySelector("[data-desk-dialog-close]")?.click();
+}
+
+export function closeDeskDialog(dialog, focusTarget) {
+    if (!dialog?.open) return;
+
+    dialog.removeEventListener("cancel", cancelDeskDialog);
+    dialog.close();
+    if (document.activeElement === document.body || dialog.contains(document.activeElement)) {
+        document.querySelector(focusTarget)?.focus();
+    }
+}
+
 const guestDraftKey = "rovensplace.reservation-draft";
 
 export function saveGuestDraft(protectedDraft) {

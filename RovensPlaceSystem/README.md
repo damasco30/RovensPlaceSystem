@@ -33,6 +33,12 @@ Open `RovensPlaceSystem.csproj` in Visual Studio with the **ASP.NET and web deve
 - Tent camping and open cottages are not part of the numbered room inventory used for automated room assignments.
 - Staff can review requests, confirm a selected status, and archive or restore finalized requests. Reservation history is not permanently deleted from the reservation desk.
 
+### Admin and Staff desks
+
+- Both desks open to **Reservations**. The sidebar gives direct access to **Room readiness** and **Maintenance** and highlights the current section. On narrow screens, navigation sits above the selected section.
+- Reservation rows display the request number and saved status. **Review request** and **View request** open a details panel. Use **Close details** or Escape to return to the same list.
+- The Admin desk also has **Accounts & recovery**, **Manage prices**, **Monthly income**, **Guest feedback**, and **AI information**. In Accounts & recovery, the owner can see whether staff accounts have a verified recovery email. Verified addresses are masked in the desk.
+
 ### Guest arrival, departure, and room readiness
 
 Both **owner/admin and staff** can use the following workflow in the reservation desk:
@@ -40,7 +46,7 @@ Both **owner/admin and staff** can use the following workflow in the reservation
 1. Approve a pending request by selecting **Approved** and clicking **Confirm**. Selecting a status alone does not save it. Saved status badges, feedback, and a disabled Confirm button distinguish saved decisions from unsaved changes.
 2. Click **Check in guest** and confirm the action when the guest arrives. The server checks the approved reservation, booking dates, assigned rooms, and room readiness before saving the actual arrival time.
 3. Click **Check out guest** and confirm the action when the guest leaves. The server records the actual departure time, changes the reservation to **Completed**, and marks its assigned rooms **Cleaning needed**.
-4. After cleaning, open **Room readiness and cleaning**, click **Mark ready**, and confirm. The room can then be offered again subject to other reservations and maintenance.
+4. After cleaning, open **Room readiness**, click **Mark ready**, and confirm. The room can then be offered again subject to other reservations and maintenance.
 
 The original `CheckInDate` and `CheckOutDate` remain unchanged for booking history. Actual arrival and departure are stored separately as nullable UTC timestamps, `CheckedInAtUtc` and `CheckedOutAtUtc`, and displayed in Manila time. An early checkout completes the booking and releases its unused dates only after the assigned rooms are marked ready; other bookings and maintenance still apply.
 
@@ -55,7 +61,7 @@ The system does **not** automatically check guests out or mark rooms clean when 
 - The reservation form is restored after sign-in from a protected draft in the current browser tab. The server connects submitted requests to the signed-in guest, blocks duplicate active requests for the same accommodation and dates, and permits up to three requests per guest account in 24 hours. Existing reservation history can still be read without a guest account link.
 - For real email delivery, set `BREVO_API_KEY` and `GUEST_EMAIL_FROM` to a key and a verified sender address managed by the team. Guests see **Roven's Place Resort Reservations** as the sender. On the isolated preview, use an `example.com` address to try the full flow with the generated code displayed on the verification page. This demo mode sends no external email.
 - A guest with a verified email receives an approval email when Staff or Admin approves their request. It includes the request number, accommodation type, guest count, stay dates, and resort contact numbers. The desk shows the email status separately from the reservation status. Staff can retry a rejected send. If delivery could not be confirmed, check Brevo before contacting the guest to avoid a duplicate message. Preview requests from `example.com` record a simulated approval email.
-- Staff and Admin can verify a recovery email from **Recovery email** in the desk using their current password. **Forgot password?** asks for their username and verified recovery address. Reset links expire after 15 minutes and resetting a password ends that account’s existing sessions. The owner can clear an old staff recovery address so the staff member can verify a replacement. In preview, use an `example.com` address and request the demo reset link while still signed in to that same test account.
+- Staff can open **My recovery email** from the sidebar. Admin can choose **Accounts & recovery**, then **Manage recovery emails**. Verifying an address requires the account's current password. **Forgot password?** asks for the username and verified recovery address. Reset links expire after 15 minutes and resetting a password ends that account’s existing sessions. The owner can clear an old staff recovery address so the staff member can verify a replacement. In preview, use an `example.com` address and request the demo reset link while still signed in to that same test account.
 - A new database receives an initial owner account with username `admin` and password `12345`. Change this default before sharing the site publicly; passwords are stored as hashes.
 - The owner/admin can change the owner sign-in, create and remove staff accounts, edit AI information, manage room maintenance, and review reservation requests.
 - Staff can review and update reservation requests, record guest check-in and checkout, mark cleaned rooms ready, and manage room maintenance. Staff cannot manage accounts or edit AI information.

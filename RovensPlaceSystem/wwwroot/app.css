@@ -361,6 +361,8 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
 .guest-contact-form p { margin: 0; font-size: 14px; }
 .guest-contact-form p.error { color: #8c3027; }
 .guest-contact-form button { justify-self: start; }
+.guest-name-field { display: grid; gap: 6px; min-width: 0; }
+.guest-name-suggestion { max-width: 100%; padding: 6px 12px; font-size: 14px; overflow-wrap: anywhere; text-align: left; }
 .guest-reservation-sent .reservation-notification-icon { margin-bottom: 12px; }
 .guest-reservation-sent p { margin: 10px 0 16px; }
 

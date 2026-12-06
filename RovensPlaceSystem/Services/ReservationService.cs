@@ -13,6 +13,7 @@ namespace RovensPlaceSystem.Services
         public sealed record RoomReassignmentOptions(List<AccommodationUnit> AssignedRooms, List<RoomReplacementOption> Replacements);
         public sealed record RoomMoveDetails(string Reason, bool GuestRequested, decimal? AdditionalCharge, bool GuestAgreedToCharge);
 
+        internal const int GuestNameLimit = 100;
         private static readonly int[] RoomTypeIds = [1, 2, 3];
 
         private readonly RovensPlaceDbContext _database;
@@ -189,7 +190,7 @@ namespace RovensPlaceSystem.Services
             if (guestId is null)
                 throw new UnauthorizedAccessException("Sign in with a verified email to send a request.");
 
-            if (reservation.GuestName.Trim().Length is < 1 or > 80 ||
+            if (reservation.GuestName.Trim().Length is < 1 or > GuestNameLimit ||
                 reservation.ContactNumber.Trim().Length is < 1 or > 80 ||
                 reservation.GuestCount < 1 || reservation.CheckInDate < DateOnly.FromDateTime(ManilaNow) ||
                 reservation.CheckOutDate <= reservation.CheckInDate)

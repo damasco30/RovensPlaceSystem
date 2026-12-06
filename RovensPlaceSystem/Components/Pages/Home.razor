@@ -178,7 +178,13 @@
                         </aside>
                         <form class="guest-contact-form" aria-labelledby="guest-contact-title" @onsubmit="SubmitReservation" @onsubmit:preventDefault="true">
                             <h2 id="guest-contact-title">Contact details</h2>
-                            <label>Full name<input @bind="guestName" @bind:event="oninput" autocomplete="name" required maxlength="80" disabled="@isSubmittingReservation" /></label>
+                            <div class="guest-name-field">
+                                <label>Full name<input @ref="guestNameInput" @bind="guestName" @bind:event="oninput" autocomplete="name" required maxlength="@ReservationService.GuestNameLimit" disabled="@isSubmittingReservation" /></label>
+                                @if (isGuestUser && guestUser.Identity?.Name is { Length: > 0 } accountName)
+                                {
+                                    <button class="secondary-button guest-name-suggestion" type="button" disabled="@isSubmittingReservation" @onclick="() => UseGuestAccountNameAsync(accountName)">Use @accountName</button>
+                                }
+                            </div>
                             <label>Phone number or Messenger<input @bind="guestContact" @bind:event="oninput" required maxlength="80" disabled="@isSubmittingReservation" /></label>
                             <p>If staff approve the stay, we’ll email your request number and booking details to your verified email address.</p>
                             @if (!string.IsNullOrWhiteSpace(formMessage))
@@ -1082,6 +1088,7 @@
     private string selectedStayId = "";
     private StayOption? SelectedStay => AccommodationCatalog.Stays.FirstOrDefault(stay => stay.Id == selectedStayId);
     private string guestName = "";
+    private ElementReference guestNameInput;
     private string guestContact = "";
     private string formMessage = "";
     private string staffMessage = "";
@@ -2043,6 +2050,14 @@
             maintenanceMessage = "Could not remove the maintenance notice. Please try again.";
             maintenanceMessageIsError = true;
         }
+    }
+
+    private async Task UseGuestAccountNameAsync(string accountName)
+    {
+        if (isSubmittingReservation || !isGuestUser) return;
+
+        guestName = accountName;
+        await guestNameInput.FocusAsync(preventScroll: true);
     }
 
     private async Task SubmitReservation()

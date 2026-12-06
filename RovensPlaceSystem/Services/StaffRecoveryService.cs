@@ -62,24 +62,32 @@ internal sealed class StaffRecoveryService(RovensPlaceDbContext database, IPassw
             return new("Open the preview link to verify this test address.", false, link);
 
         var result = await mail.SendAsync(email, "Verify your Roven's Place staff recovery email",
-            $"Confirm this recovery address within 15 minutes:\n{mail.SiteUrl}{link}\n\nSign in to the staff account to confirm it. If you did not request this, you can ignore this email.",
+            $"Confirm this recovery address within 15 minutes:\n{mail.SiteUrl}{link}\n\nUse the Staff or Admin account that requested the link. If you did not request this, you can ignore this email.",
             cancellationToken);
         return result == BrevoEmailService.SendResult.Accepted
             ? new("Check your inbox for the verification link. Your current recovery email stays active until you verify the new one.", false)
             : new("The verification email could not be confirmed. Check your inbox or try again in a minute.", true);
     }
 
-    internal async Task<bool> VerifyEmailAsync(ResortAccount account, string token, CancellationToken cancellationToken)
+    internal async Task<ResortAccount?> GetVerificationAccountAsync(string token, CancellationToken cancellationToken)
+    {
+        var data = ReadLink(token, VerifyPurpose);
+        return data is null ? null : await database.ResortAccounts.AsNoTracking().SingleOrDefaultAsync(
+            item => item.Id == data.Id && item.IsActive && item.SecurityStamp == data.Stamp, cancellationToken);
+    }
+
+    internal async Task<string?> VerifyEmailAsync(ResortAccount account, string token, CancellationToken cancellationToken)
     {
         var data = ReadLink(token, VerifyPurpose);
         if (data is null || account.Id != data.Id || account.SecurityStamp != data.Stamp)
-            return false;
+            return null;
 
         // Changing the recovery address also invalidates previous verification and reset links.
         var stamp = Guid.NewGuid().ToString("N");
-        return await Current(account).ExecuteUpdateAsync(update => update
+        var updated = await Current(account).ExecuteUpdateAsync(update => update
             .SetProperty(item => item.RecoveryEmail, data.Email)
-            .SetProperty(item => item.SecurityStamp, stamp), cancellationToken) == 1;
+            .SetProperty(item => item.SecurityStamp, stamp), cancellationToken);
+        return updated == 1 ? stamp : null;
     }
 
     internal async Task<string?> RequestResetAsync(ClaimsPrincipal user, string username, string email,

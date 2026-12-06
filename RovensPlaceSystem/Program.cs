@@ -9,7 +9,6 @@ using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using System.Security.Claims;
-using System.Text.Encodings.Web;
 using RovensPlaceSystem.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -183,27 +182,10 @@ app.UseAntiforgery();
 app.UseRateLimiter();
 
 app.MapGet("/auth/login", (HttpContext context, IAntiforgery antiforgery) =>
-{
-    var tokens = antiforgery.GetAndStoreTokens(context);
-    var requestToken = HtmlEncoder.Default.Encode(tokens.RequestToken ?? "");
-    var hasError = context.Request.Query.ContainsKey("error");
-    var errorMessage = hasError ? "The sign-in details were not recognized." : "";
-    var errorMarkup = hasError ? $"<p class=\"error\" role=\"alert\">{HtmlEncoder.Default.Encode(errorMessage)}</p>" : "";
-    var successMessage = context.Request.Query.ContainsKey("reset") ? "Password reset. Sign in with your new password."
-        : context.Request.Query.ContainsKey("recovery") ? "Recovery email verified. Sign in again to open the reservation desk."
-        : context.Request.Query.ContainsKey("updated") ? "Admin login updated. Sign in with the new credentials." : "";
-    var updatedMarkup = successMessage.Length == 0 ? "" : $"<p class=\"notice\" role=\"status\">{successMessage}</p>";
-    var html = $$"""
-        <!doctype html>
-        <html lang="en">
-        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Staff sign-in · Roven's Place</title><link rel="stylesheet" href="/app.css"></head>
-        <body><main class="auth-page"><a class="auth-home" href="/">← Return to Roven's Place</a><section class="form-card login-card"><p class="eyebrow">AUTHORIZED RESORT PERSONNEL</p><h1>Sign in</h1><p>Staff accounts are created by the owner/admin.</p>{{updatedMarkup}}{{errorMarkup}}<form method="post" action="/auth/login"><input type="hidden" name="__RequestVerificationToken" value="{{requestToken}}"><label>Username<input name="username" autocomplete="username" required maxlength="100"></label><label>Password<div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button class="password-toggle" type="button" aria-controls="login-password" aria-label="Show password" aria-pressed="false" title="Show password" onclick="toggleLoginPassword()"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label><button class="primary-button" type="submit">Sign in</button></form><p><a href="/auth/forgot-password">Forgot password?</a></p></section></main><script>function toggleLoginPassword(){const input=document.getElementById('login-password');const button=document.querySelector('.password-toggle');const reveal=input.type==='password';input.type=reveal?'text':'password';button.setAttribute('title',reveal?'Hide password':'Show password');button.setAttribute('aria-label',reveal?'Hide password':'Show password');button.setAttribute('aria-pressed',String(reveal));}</script></body>
-        </html>
-        """;
-    return Results.Content(html, "text/html; charset=utf-8");
-});
+    StaffRecoveryEndpoints.SignInPage(context, antiforgery));
 
-app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery, AccountService accountService) =>
+app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery, AccountService accountService,
+    StaffRecoveryService recovery) =>
 {
     try
     {
@@ -217,11 +199,23 @@ app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery,
     var form = await context.Request.ReadFormAsync();
     var username = form["username"].ToString().Trim();
     var password = form["password"].ToString();
-    if (username.Length > 100 || password.Length > 200)
-        return Results.Redirect("/auth/login?error=1");
-    var account = await accountService.AuthenticateAsync(username, password);
+    var verificationToken = form["verificationToken"].ToString();
+    var verifyOnSignIn = verificationToken.Length > 0;
+    var account = username.Length <= 100 && password.Length <= 200
+        ? await accountService.AuthenticateAsync(username, password) : null;
     if (account is null)
-        return Results.Redirect("/auth/login?error=1");
+        return verifyOnSignIn
+            ? await StaffRecoveryEndpoints.RetryVerificationSignInAsync(context, antiforgery, recovery, verificationToken)
+            : Results.Redirect("/auth/login?error=1");
+
+    var securityStamp = account.SecurityStamp;
+    if (verifyOnSignIn)
+    {
+        var verifiedStamp = await recovery.VerifyEmailAsync(account, verificationToken, context.RequestAborted);
+        if (verifiedStamp is null)
+            return await StaffRecoveryEndpoints.RetryVerificationSignInAsync(context, antiforgery, recovery, verificationToken);
+        securityStamp = verifiedStamp;
+    }
 
     var claims = new[]
     {
@@ -229,14 +223,14 @@ app.MapPost("/auth/login", async (HttpContext context, IAntiforgery antiforgery,
         new Claim(ClaimTypes.Name, account.Username),
         new Claim(ClaimTypes.Role, account.Role),
         new Claim("AccountId", account.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)),
-        new Claim("SecurityStamp", account.SecurityStamp)
+        new Claim("SecurityStamp", securityStamp)
     };
     var identity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
     await context.SignInAsync(
         CookieAuthenticationDefaults.AuthenticationScheme,
         new ClaimsPrincipal(identity),
         new AuthenticationProperties { IsPersistent = false, AllowRefresh = true });
-    return Results.Redirect("/?staff=1");
+    return Results.Redirect(verifyOnSignIn ? "/auth/recovery-email" : "/?staff=1");
 });
 
 app.MapGet("/auth/logout", async (HttpContext context) =>

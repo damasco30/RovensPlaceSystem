@@ -738,6 +738,8 @@ input:focus, select:focus { outline: 2px solid #a8b99e; outline-offset: 1px; }
     .pricing-workspace { grid-template-columns: minmax(0, 1fr); }
 }
 .staff-account-settings { margin-top: 8px; padding: 20px; border: 1px solid #e7e3d9; background: #fffefa; }
+.staff-account-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.staff-account-heading h3 { margin: 0; color: #29483e; }
 .staff-account-settings > h3 { margin-top: 24px; color: #29483e; }
 .staff-account-settings > h3:first-child { margin-top: 0; }
 .maintenance-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; gap: 14px; margin: 20px 0; }

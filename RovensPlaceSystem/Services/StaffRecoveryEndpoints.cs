@@ -16,7 +16,8 @@ internal static class StaffRecoveryEndpoints
         var auth = app.MapGroup("/auth");
         auth.MapGet("/recovery-email", RecoveryEmailAsync);
         auth.MapPost("/recovery-email", RequestVerificationAsync).RequireRateLimiting("staff-recovery-send");
-        auth.MapGet("/recovery-email/verify", VerifyEmailPageAsync);
+        auth.MapGet("/recovery-email/verify", OpenVerificationLink);
+        auth.MapPost("/recovery-email/check", CheckVerificationLinkAsync).RequireRateLimiting("staff-recovery-verify");
         auth.MapPost("/recovery-email/verify", VerifyEmailAsync).RequireRateLimiting("staff-recovery-verify");
         auth.MapPost("/recovery-email/clear-staff", ClearStaffRecoveryAsync).RequireRateLimiting("staff-recovery-verify");
         auth.MapGet("/forgot-password", (HttpContext context, IAntiforgery antiforgery) => ForgotPage(context, antiforgery));
@@ -47,21 +48,31 @@ internal static class StaffRecoveryEndpoints
             result.Message, result.IsError, result.PreviewLink);
     }
 
-    private static async Task<IResult> VerifyEmailPageAsync(HttpContext context, IAntiforgery antiforgery,
+    private static IResult OpenVerificationLink(HttpContext context, IAntiforgery antiforgery) =>
+        OpenLinkPage(context, antiforgery, "Confirm recovery email", "/auth/recovery-email/check",
+            "Open the verification link from your email. If it has expired, request a new link from your recovery email settings.",
+            "/auth/recovery-email", "Back to recovery email");
+
+    private static async Task<IResult> CheckVerificationLinkAsync(HttpContext context, IAntiforgery antiforgery,
         StaffRecoveryService recovery)
     {
-        if (await recovery.GetSignedInAccountAsync(context.User, context.RequestAborted) is null)
-            return Page(context, "Confirm recovery email",
-                """<p>Sign in to your staff or Admin account, then reopen the link from your email.</p><a class="primary-button" href="/auth/login">Staff sign-in</a>""");
+        var form = await ReadFormAsync(context, antiforgery);
+        if (form is null) return Results.BadRequest("Reopen your verification link and try again.");
+        var token = form["token"].ToString();
+        var target = await recovery.GetVerificationAccountAsync(token, context.RequestAborted);
+        if (target is null) return InvalidVerificationPage(context);
+
+        var current = await recovery.GetSignedInAccountAsync(context.User, context.RequestAborted);
+        if (current?.Id != target.Id || current.SecurityStamp != target.SecurityStamp)
+            return SignInPage(context, antiforgery, token);
 
         return Page(context, "Confirm recovery email", $$"""
             <p>Confirm this address for account recovery. You’ll sign in again after saving it.</p>
             <form method="post" action="/auth/recovery-email/verify">
                 {{AntiforgeryField(context, antiforgery)}}
-                <input type="hidden" name="token" id="recovery-token">
+                <input type="hidden" name="token" value="{{Encode(token)}}">
                 <button class="primary-button" type="submit">Verify recovery email</button>
             </form>
-            {{ReadLinkFragment}}
             """, "/auth/recovery-email", "Back to recovery email");
     }
 
@@ -71,13 +82,69 @@ internal static class StaffRecoveryEndpoints
         var form = await ReadFormAsync(context, antiforgery);
         if (form is null) return Results.BadRequest("Reopen your verification link and try again.");
         var account = await recovery.GetSignedInAccountAsync(context.User, context.RequestAborted);
-        if (account is null) return Results.Redirect("/auth/login");
+        var token = form["token"].ToString();
+        if (account is null)
+            return await RetryVerificationSignInAsync(context, antiforgery, recovery, token);
 
-        if (!await recovery.VerifyEmailAsync(account, form["token"].ToString(), context.RequestAborted))
-            return RecoveryPage(context, antiforgery, account.RecoveryEmail, account.Role == "Owner", InvalidLink, isError: true);
+        if (await recovery.VerifyEmailAsync(account, token, context.RequestAborted) is null)
+            return await RetryVerificationSignInAsync(context, antiforgery, recovery, token);
 
         await context.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         return Results.Redirect("/auth/login?recovery=1");
+    }
+
+    internal static async Task<IResult> RetryVerificationSignInAsync(HttpContext context, IAntiforgery antiforgery,
+        StaffRecoveryService recovery, string token)
+    {
+        if (await recovery.GetVerificationAccountAsync(token, context.RequestAborted) is null)
+            return InvalidVerificationPage(context);
+
+        return SignInPage(context, antiforgery, token, "Use the username and password for the account that requested this verification link.");
+    }
+
+    private static IResult InvalidVerificationPage(HttpContext context) =>
+        Page(context, "Confirm recovery email", Status(InvalidLink, true), "/auth/recovery-email", "Request a new verification link");
+
+    internal static IResult SignInPage(HttpContext context, IAntiforgery antiforgery,
+        string? verificationToken = null, string? error = null)
+    {
+        var verifying = verificationToken is not null;
+        var description = verifying
+            ? "Sign in with the Staff or Admin account that requested the link to verify this recovery address."
+            : "Staff accounts are created by the owner/admin.";
+        if (!verifying && context.Request.Query.ContainsKey("error"))
+            error = "The sign-in details were not recognized.";
+
+        var message = verifying ? null
+            : context.Request.Query.ContainsKey("reset") ? "Password reset. Sign in with your new password."
+            : context.Request.Query.ContainsKey("recovery") ? "Recovery email verified. Sign in again to open the reservation desk."
+            : context.Request.Query.ContainsKey("updated") ? "Admin login updated. Sign in with the new credentials." : null;
+        var verificationField = verifying
+            ? $"<input type=\"hidden\" name=\"verificationToken\" value=\"{Encode(verificationToken!)}\">" : "";
+        var submit = verifying ? "Sign in and verify email" : "Sign in";
+
+        return Page(context, verifying ? "Verify recovery email" : "Sign in", $$"""
+            <p>{{description}}</p>{{Status(message, false)}}{{Status(error, true)}}
+            <form method="post" action="/auth/login">
+                {{AntiforgeryField(context, antiforgery)}}{{verificationField}}
+                <label>Username<input name="username" autocomplete="username" required maxlength="100"></label>
+                <label>Password<div class="password-field"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="200"><button class="password-toggle" type="button" aria-controls="login-password" aria-label="Show password" aria-pressed="false" title="Show password" onclick="toggleLoginPassword()"><span class="password-visibility-icon" aria-hidden="true"></span></button></div></label>
+                <button class="primary-button" type="submit">{{submit}}</button>
+            </form>
+            <p><a href="/auth/forgot-password">Forgot password?</a></p>
+            <script>
+              function toggleLoginPassword() {
+                const input = document.getElementById('login-password');
+                const button = document.querySelector('.password-toggle');
+                const reveal = input.type === 'password';
+                const label = reveal ? 'Hide password' : 'Show password';
+                input.type = reveal ? 'text' : 'password';
+                button.setAttribute('title', label);
+                button.setAttribute('aria-label', label);
+                button.setAttribute('aria-pressed', String(reveal));
+              }
+            </script>
+            """, "/", "Return to Roven's Place");
     }
 
     private static async Task<IResult> ClearStaffRecoveryAsync(HttpContext context, IAntiforgery antiforgery,
@@ -128,18 +195,28 @@ internal static class StaffRecoveryEndpoints
     }
 
     private static IResult OpenResetLink(HttpContext context, IAntiforgery antiforgery) =>
-        Page(context, "Reset staff password", $$"""
-            <p>Open the link from your recovery email. If your link is missing or expired, request a new one.</p>
-            <form id="reset-link-check" method="post" action="/auth/reset-password/check">
+        OpenLinkPage(context, antiforgery, "Reset staff password", "/auth/reset-password/check",
+            "Open the link from your recovery email. If your link is missing or expired, request a new one.",
+            "/auth/forgot-password", "Request a new link");
+
+    private static IResult OpenLinkPage(HttpContext context, IAntiforgery antiforgery, string title, string action,
+        string message, string back, string backLabel) =>
+        Page(context, title, $$"""
+            <p>{{Encode(message)}}</p>
+            <form id="recovery-link-check" method="post" action="{{Encode(action)}}">
                 {{AntiforgeryField(context, antiforgery)}}
                 <input type="hidden" name="token" id="recovery-token">
             </form>
-            {{ReadLinkFragment}}
             <script>
-              const resetForm = document.getElementById('reset-link-check');
-              if (resetForm.elements.token.value) resetForm.requestSubmit();
+              const token = new URLSearchParams(location.hash.slice(1)).get('token');
+              if (token) {
+                const form = document.getElementById('recovery-link-check');
+                form.elements.token.value = token;
+                history.replaceState(null, '', location.pathname);
+                form.requestSubmit();
+              }
             </script>
-            """, "/auth/forgot-password", "Request a new link");
+            """, back, backLabel);
 
     private static async Task<IResult> CheckResetLinkAsync(HttpContext context, IAntiforgery antiforgery,
         StaffRecoveryService recovery)
@@ -203,17 +280,6 @@ internal static class StaffRecoveryEndpoints
                 <button class="primary-button" type="submit">Reset password</button>
             </form>
             """);
-
-    private const string ReadLinkFragment = """
-        <script>
-          const fragment = new URLSearchParams(location.hash.slice(1));
-          const token = fragment.get('token');
-          if (token) {
-            document.getElementById('recovery-token').value = token;
-            history.replaceState(null, '', location.pathname);
-          }
-        </script>
-        """;
 
     private static IResult Page(HttpContext context, string title, string fields,
         string back = "/auth/login", string backLabel = "Back to staff sign-in")

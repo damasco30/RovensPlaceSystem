@@ -821,7 +821,11 @@
                     <p class="@(accountMessageIsError ? "error" : "notice")" role="status">@accountMessage</p>
                 }
                     <div class="staff-account-settings">
-                        <h3>Registered staff accounts</h3>
+                        <div class="staff-account-heading">
+                            <h3>Registered staff accounts</h3>
+                            <button class="secondary-button" type="button" disabled="@(loadingStaffAccounts || isAccountSaving)"
+                                    @onclick="LoadStaffAccountsAsync">@(loadingStaffAccounts ? "Refreshing…" : "Refresh statuses")</button>
+                        </div>
                         <p class="account-removal-note">Removing an account deletes its login. If that staff member is signed in, the next desk action will require them to sign in again.</p>
                         @if (staffAccounts.Count == 0)
                         {
@@ -1191,6 +1195,7 @@
     private bool accountMessageIsError;
     private bool isAccountSaving;
     private IReadOnlyList<(int Id, string Username, DateTime CreatedAtUtc, string? RecoveryEmail)> staffAccounts = [];
+    private bool loadingStaffAccounts;
     private int? staffAccountIdToDelete;
 
 
@@ -1445,15 +1450,21 @@
 
     private async Task LoadStaffAccountsAsync()
     {
-        if (!isOwner || !await EnsureCurrentAccountAsync("Owner")) return;
+        if (!isOwner || loadingStaffAccounts) return;
+        loadingStaffAccounts = true;
         try
         {
+            if (!await EnsureCurrentAccountAsync("Owner")) return;
             staffAccounts = await AccountService.GetStaffAccountsAsync();
         }
         catch
         {
             accountMessage = "Could not load registered staff accounts.";
             accountMessageIsError = true;
+        }
+        finally
+        {
+            loadingStaffAccounts = false;
         }
     }
 

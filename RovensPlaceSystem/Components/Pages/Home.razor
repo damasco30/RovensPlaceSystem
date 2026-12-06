@@ -64,6 +64,13 @@
 </header>
 
 <main>
+    @if (isGuestUser && GuestAccountResult == "existing" && currentPage is "home" or "availability")
+    {
+        <div class="notice guest-account-reminder" role="status">
+            <strong>You’re signed in to your existing guest account.</strong>
+            <span>Next time, choose <strong>Guest sign in</strong> and use the same email.</span>
+        </div>
+    }
     @if (currentPage == "home")
     {
         <section class="welcome">
@@ -1094,6 +1101,8 @@
     public string? GuestSection { get; set; }
     [SupplyParameterFromQuery(Name = "resumeReservation")]
     public string? ResumeReservation { get; set; }
+    [SupplyParameterFromQuery(Name = "guestAccount")]
+    public string? GuestAccountResult { get; set; }
     private ClaimsPrincipal currentUser = new(new ClaimsIdentity());
     private ClaimsPrincipal guestUser = new(new ClaimsIdentity());
     private bool isOwner => currentUser.IsInRole("Owner");

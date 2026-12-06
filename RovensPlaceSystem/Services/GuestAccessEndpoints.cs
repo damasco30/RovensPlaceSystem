@@ -117,7 +117,7 @@ internal static class GuestAccessEndpoints
         if (code.Length != 6 || !code.All(char.IsAsciiDigit))
             return CodePage(context, antiforgery, access, state, challenge, "Enter all six digits.");
 
-        (GuestAccount? Account, string? Error) result;
+        (GuestAccount? Account, bool ExistingAccount, string? Error) result;
         try { result = await access.VerifyAsync(state.Id, code, context.RequestAborted); }
         catch (Exception exception) when (exception is DbException or DbUpdateException)
         {
@@ -145,6 +145,10 @@ internal static class GuestAccessEndpoints
         await context.SignInAsync(GuestEmailAccessService.AuthenticationScheme, new ClaimsPrincipal(identity),
             new AuthenticationProperties { IsPersistent = false, AllowRefresh = false, ExpiresUtc = expires });
         context.Response.Cookies.Delete(ChallengeCookie, CookieOptions(context));
+
+        if (state.Signup && result.ExistingAccount)
+            return Results.Redirect(state.Resume ? "/?resumeReservation=1&guestAccount=existing" : "/?guestAccount=existing");
+
         return Results.Redirect(state.Resume ? "/?resumeReservation=1" : "/");
     }
 
@@ -157,6 +161,9 @@ internal static class GuestAccessEndpoints
             : signup ? "Verify your email so you can request a stay." : "We’ll email you a one-time sign-in code.";
         var name = signup
             ? $"<label>Full name<input name=\"fullName\" autocomplete=\"name\" maxlength=\"100\" value=\"{Encode(fullName)}\" required></label>"
+            : "";
+        var signInReminder = signup
+            ? $"<p class=\"guest-auth-note\">Already have a guest account? <a href=\"{GuestUrl("/guest/sign-in", resume)}\">Sign in with your existing email</a>.</p>"
             : "";
         var preview = context.RequestServices.GetRequiredService<IConfiguration>().GetValue<bool>("PREVIEW_MODE");
         var demo = preview && !access.EmailConfigured
@@ -174,6 +181,7 @@ internal static class GuestAccessEndpoints
                 <label>Email address<input type="email" name="email" autocomplete="email" maxlength="254" value="{{Encode(email)}}" placeholder="you@example.com" required></label>
                 <button type="submit" class="primary-button">Email me a code</button>
             </form>
+            {{signInReminder}}
             {{demo}}
             """;
         return Page(context, signup, resume, title, fields);

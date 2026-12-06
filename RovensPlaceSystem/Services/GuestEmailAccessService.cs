@@ -99,29 +99,30 @@ public sealed class GuestEmailAccessService(
     public string? GetDemoCode(GuestEmailChallenge challenge) =>
         IsDemoAddress(challenge.Email) ? ReadCode(challenge) : null;
 
-    public async Task<(GuestAccount? Account, string? Error)> VerifyAsync(Guid id, string code, CancellationToken cancellationToken)
+    public async Task<(GuestAccount? Account, bool ExistingAccount, string? Error)> VerifyAsync(Guid id, string code, CancellationToken cancellationToken)
     {
         await using var transaction = await database.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var challenge = await database.GuestEmailChallenges.SingleOrDefaultAsync(item => item.Id == id, cancellationToken);
         if (challenge is null || challenge.Used || challenge.ExpiresAtUtc <= DateTime.UtcNow)
-            return (null, "That code has expired. Request a new code to continue.");
+            return (null, false, "That code has expired. Request a new code to continue.");
         if (challenge.Attempts >= MaxAttempts)
-            return (null, "Too many incorrect attempts. Request a new code.");
+            return (null, false, "Too many incorrect attempts. Request a new code.");
 
         var expectedCode = ReadCode(challenge);
         if (expectedCode is null)
-            return (null, "That code has expired. Request a new code to continue.");
+            return (null, false, "That code has expired. Request a new code to continue.");
         if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(expectedCode), Encoding.UTF8.GetBytes(code)))
         {
             challenge.Attempts++;
             await database.SaveChangesAsync(cancellationToken);
             await transaction.CommitAsync(cancellationToken);
-            return (null, "That code didn’t match. Check your email and try again.");
+            return (null, false, "That code didn’t match. Check your email and try again.");
         }
 
         challenge.Used = true;
         challenge.ProtectedCode = "";
         var account = await database.GuestAccounts.SingleOrDefaultAsync(item => item.NormalizedEmail == challenge.NormalizedEmail, cancellationToken);
+        var existingAccount = account is not null;
         if (account is null && challenge.FullName is not null)
         {
             account = new GuestAccount
@@ -137,7 +138,7 @@ public sealed class GuestEmailAccessService(
 
         await database.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return (account, account is null ? "Create a guest account with this email before signing in." : null);
+        return (account, existingAccount, account is null ? "Create a guest account with this email before signing in." : null);
     }
 
     private string? ReadCode(GuestEmailChallenge challenge)
